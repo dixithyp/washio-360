@@ -1,9 +1,9 @@
-// Firebase App Check: proves requests come from the real Washio 360 website (not bots or scripts),
+// Firebase App Check: proves requests come from the real Washio 360 website (not bots or scripts), using Google Fraud Defense (reCAPTCHA Enterprise),
 // which protects the public customer-registration form from spam.
 //
 // It is switched on only when VITE_RECAPTCHA_SITE_KEY is set in .env (see README section 9).
 // Without the key the app works exactly as before.
-import { initializeAppCheck, ReCaptchaV3Provider } from 'firebase/app-check'
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check'
 
 export function startAppCheck(app) {
   const siteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY
@@ -14,7 +14,7 @@ export function startAppCheck(app) {
   }
   try {
     return initializeAppCheck(app, {
-      provider: new ReCaptchaV3Provider(siteKey),
+      provider: new ReCaptchaEnterpriseProvider(siteKey),
       isTokenAutoRefreshEnabled: true,
     })
   } catch (err) {

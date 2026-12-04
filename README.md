@@ -259,14 +259,16 @@ shop. Without it, delete the login by hand in Firebase Console → Authenticatio
 ## 9. Anti-spam for the public QR form (Firebase App Check) — optional
 
 Already built in: a hidden "honeypot" field and a minimum fill time stop simple bots. For stronger
-protection, turn on **App Check** (reCAPTCHA v3):
+protection, turn on **App Check** with **Fraud Defense (reCAPTCHA Enterprise)**. It is free up to
+10,000 checks a month. (reCAPTCHA Classic v3 is deprecated, so it is not used.)
 
-1. Google reCAPTCHA admin → create a **reCAPTCHA v3** key for `washio-360.web.app`, `washio-360-admin.web.app`
-   and `localhost`. Copy the **site key**.
-2. Firebase Console → **App Check** → your web app → **reCAPTCHA v3** → paste the **secret key** → Save.
-3. Put the **site key** in `.env`: `VITE_RECAPTCHA_SITE_KEY=...`, then `npm run build` and deploy hosting.
+1. Google Cloud Console → **Security → reCAPTCHA** (project `washio-360`) → **Create key**, type **Website**,
+   domains `washio-360.web.app`, `washio-360-admin.web.app` and `localhost`, no checkbox challenge.
+   Copy the **key ID** (this is the site key; it is public).
+2. Firebase Console → **App Check** → **Apps** → your web app → **Fraud Defense** → paste the site key → Save.
+3. Put the same key in `.env`: `VITE_RECAPTCHA_SITE_KEY=...`, then `npm run build` and deploy hosting.
 4. Watch App Check → **Metrics** for a day. When almost all requests show as *verified*, click **Enforce**
-   for Cloud Firestore, and set `ENFORCE_APP_CHECK=true` in `functions/.env` and redeploy functions.
+   for Cloud Firestore (and set `ENFORCE_APP_CHECK=true` in `functions/.env` if you use the function).
 
 > Don't press Enforce before step 3 is live — the website would be blocked.
 
