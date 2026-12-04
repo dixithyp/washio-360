@@ -1,0 +1,17 @@
+{
+  "projects": {
+    "default": "washio-360"
+  },
+  "targets": {
+    "washio-360": {
+      "hosting": {
+        "main": [
+          "washio-360"
+        ],
+        "admin": [
+          "washio-360-admin"
+        ]
+      }
+    }
+  }
+}

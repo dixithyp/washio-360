@@ -1,0 +1,114 @@
+rules_version = '2';
+
+// Washio 360 – Firestore Security Rules
+// Paste this into Firebase Console > Firestore Database > Rules, then click "Publish".
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Helper functions ----------
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function profilePath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+
+    function hasProfile() {
+      return signedIn() && exists(profilePath());
+    }
+
+    function isSuperAdmin() {
+      return hasProfile() && get(profilePath()).data.role == 'super_admin';
+    }
+
+    function isShopAdminOf(shopId) {
+      return hasProfile()
+        && get(profilePath()).data.role == 'shop_admin'
+        && get(profilePath()).data.shopId == shopId;
+    }
+
+    // A shop owner may change only their own name and the shop address
+    function isValidOwnerEdit() {
+      let d = request.resource.data;
+      return d.diff(resource.data).affectedKeys().hasOnly(['ownerName', 'address', 'updatedAt'])
+        && d.ownerName is string && d.ownerName.size() >= 2 && d.ownerName.size() <= 60
+        && d.address is string && d.address.size() >= 5 && d.address.size() <= 200
+        && d.updatedAt == request.time;
+    }
+
+    function shopIsOpen(shopId) {
+      let p = /databases/$(database)/documents/publicShops/$(shopId);
+      return exists(p) && get(p).data.active == true;
+    }
+
+    function isValidVehicleNumber(vehicleNumber) {
+      return vehicleNumber is string
+        && vehicleNumber.matches('^[A-Z0-9]{4,12}$')
+        && vehicleNumber != 'KA19';
+    }
+
+    // Checks every field a customer submits from the QR form
+    function isValidCustomer(shopId) {
+      let d = request.resource.data;
+      return shopIsOpen(shopId)
+        && d.keys().hasOnly(['fullName', 'mobile', 'vehicleNumber', 'vehicleType', 'createdAt'])
+        && d.keys().hasAll(['fullName', 'mobile', 'vehicleNumber', 'vehicleType', 'createdAt'])
+        && d.fullName is string && d.fullName.size() >= 2 && d.fullName.size() <= 60
+        && d.mobile is string && d.mobile.matches('^[0-9]{10}$')
+        && isValidVehicleNumber(d.vehicleNumber)
+        && d.vehicleType in ['Car', 'Bike']
+        && d.createdAt == request.time;
+    }
+
+    // ---------- users: who is an admin, and of which shop ----------
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isSuperAdmin());
+      allow write: if isSuperAdmin();
+    }
+
+    // ---------- publicShops: only the shop name, shown on the QR page ----------
+    match /publicShops/{shopId} {
+      allow get: if true;            // anyone with the QR link can read ONE shop's name
+      allow list: if isSuperAdmin(); // nobody else can list all shops
+      allow write: if isSuperAdmin();
+    }
+
+    // ---------- shops: full private shop details ----------
+    match /shops/{shopId} {
+      allow read: if isSuperAdmin() || isShopAdminOf(shopId);
+      allow create, delete: if isSuperAdmin();
+      allow update: if isSuperAdmin() || (isShopAdminOf(shopId) && isValidOwnerEdit());
+
+      // ---------- customers of this shop ----------
+      match /customers/{customerId} {
+        allow read: if isSuperAdmin() || isShopAdminOf(shopId);
+        allow create: if isValidCustomer(shopId); // public QR form (no login)
+        allow update: if (isSuperAdmin() || isShopAdminOf(shopId))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['vehicleNumber'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasAny(['vehicleNumber'])
+          && isValidVehicleNumber(request.resource.data.vehicleNumber);
+        allow delete: if isSuperAdmin();
+      }
+    }
+
+    // ---------- auditLogs: trail of Main Admin actions ----------
+    // Only the Main Admin can read or add entries, only in their own name,
+    // and entries can never be edited or deleted.
+    match /auditLogs/{logId} {
+      allow read: if isSuperAdmin();
+      allow create: if isSuperAdmin()
+        && request.resource.data.keys().hasOnly(['action', 'targetType', 'targetId', 'targetName', 'details', 'actorUid', 'actorEmail', 'createdAt'])
+        && request.resource.data.action is string && request.resource.data.action.size() <= 40
+        && request.resource.data.details is string && request.resource.data.details.size() <= 300
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // Everything else is locked
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

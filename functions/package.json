@@ -1,0 +1,17 @@
+{
+  "name": "washio360-functions",
+  "private": true,
+  "description": "Washio 360 server code (optional): deletes shop owner logins when a shop is deleted.",
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "check": "node --check index.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.5.1",
+    "firebase-functions": "^7.4.0"
+  }
+}
