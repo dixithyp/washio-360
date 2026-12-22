@@ -1,18 +1,20 @@
 // Shop admin accounts: one login per shop, created together with the shop.
 // Real actions only: send a password-reset email, open the shop.
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
-import { Eye, KeyRound, Mail, Search, ShieldCheck, UserCog } from 'lucide-react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Eye, KeyRound, Mail, Pencil, Search, ShieldCheck, UserCog } from 'lucide-react'
 import PageHeader from '../../components/ui/PageHeader'
 import Alert from '../../components/ui/Alert'
 import Avatar from '../../components/ui/Avatar'
 import StatusBadge from '../../components/ui/StatusBadge'
 import EmptyState from '../../components/ui/EmptyState'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
+import { useContextMenu } from '../../components/ui/ActionMenu'
 import SegmentedControl from '../../components/ui/SegmentedControl'
 import Pagination from '../../components/ui/Pagination'
 import { Spinner } from '../../components/ui/Loader'
 import { useShops } from '../../hooks/useShops'
+import { useRowClicks } from '../../hooks/useRowClicks'
 import { useAuth } from '../../context/AuthContext'
 import { logAction } from '../../services/auditService'
 import { formatDate, friendlyError } from '../../utils/helpers'
@@ -39,8 +41,27 @@ export default function AdminShopAdmins() {
   )
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const current = Math.min(page, pageCount)
-  const rows = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE)
+  const rows = filtered.slice(0, current * PAGE_SIZE) // first batches; "View more" adds the next
   const activeCount = admins.filter((s) => s.active).length
+
+  // Click an admin to view their shop, double-click to edit it, right-click (or long-press) for the actions
+  const navigate = useNavigate()
+  const { openMenu, menu: rowMenu } = useContextMenu()
+  const rowClicks = useRowClicks()
+  const openShop = (s) => navigate(`/admin/shops/${s.id}`)
+  const editShop = (s) => navigate(`/admin/shops/${s.id}/edit`)
+  const menuFor = (s) => [
+    { label: 'View shop', icon: Eye, onClick: () => openShop(s) },
+    { label: 'Edit shop', icon: Pencil, onClick: () => editShop(s) },
+    { label: 'Reset password', icon: KeyRound, onClick: () => setResetFor(s) },
+  ]
+  const rowHandlers = (s) => ({
+    ...rowClicks({ onView: () => openShop(s), onEdit: () => editShop(s) }),
+    onContextMenu: (e) => openMenu(e, menuFor(s)),
+    tabIndex: 0,
+    title: 'Click to view the shop · double-click to edit it · right-click for actions',
+    'aria-label': `${s.ownerName}, ${s.name}. Press Enter to view the shop.`,
+  })
 
   async function sendReset() {
     setBusy(true)
@@ -131,7 +152,7 @@ export default function AdminShopAdmins() {
                 </thead>
                 <tbody className="divide-y divide-line">
                   {rows.map((s) => (
-                    <tr key={s.id} className="transition-colors hover:bg-brand-50/50">
+                    <tr key={s.id} className="cursor-pointer transition-colors outline-none select-none hover:bg-brand-50/50 focus-visible:bg-brand-50" {...rowHandlers(s)}>
                       <td className="px-6 py-4">
                         <span className="flex items-center gap-3">
                           <Avatar name={s.ownerName} size="sm" />
@@ -140,7 +161,7 @@ export default function AdminShopAdmins() {
                       </td>
                       <td className="px-4 py-4 text-slate-600">{s.adminEmail}</td>
                       <td className="px-4 py-4">
-                        <Link to={`/admin/shops/${s.id}`} className="font-medium text-navy-900 hover:text-brand-700">{s.name}</Link>
+                        <span className="font-medium text-navy-900">{s.name}</span>
                       </td>
                       <td className="px-4 py-4"><StatusBadge active={s.active} /></td>
                       <td className="px-4 py-4 text-slate-500">{formatDate(s.createdAt)}</td>
@@ -164,7 +185,7 @@ export default function AdminShopAdmins() {
             <ul className="divide-y divide-line lg:hidden">
               {rows.map((s) => (
                 <li key={s.id} className="p-4 sm:p-5">
-                  <div className="flex items-start gap-3">
+                  <div className="flex cursor-pointer touch-manipulation items-start gap-3 rounded-lg outline-none select-none focus-visible:bg-brand-50" role="button" {...rowHandlers(s)}>
                     <Avatar name={s.ownerName} size="md" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
@@ -192,6 +213,9 @@ export default function AdminShopAdmins() {
           </>
         )}
       </div>
+
+      {/* Right-click menu (View shop / Edit shop / Reset password) */}
+      {rowMenu}
 
       <div className="mt-6 flex items-start gap-3 rounded-2xl bg-brand-50 p-4 text-sm text-navy-800 ring-1 ring-brand-100 sm:p-5">
         <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />

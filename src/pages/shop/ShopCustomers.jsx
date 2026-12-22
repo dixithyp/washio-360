@@ -1,22 +1,28 @@
+import { Link } from 'react-router-dom'
+import { UserPlus } from 'lucide-react'
 import PageHeader from '../../components/ui/PageHeader'
 import CustomerTable from '../../components/CustomerTable'
 import { useAuth } from '../../context/AuthContext'
-import { useCustomers } from '../../hooks/useCustomers'
-import { useCustomerStats } from '../../hooks/useCustomerStats'
+import { useShop } from '../../hooks/useShops'
 
+// Loads 50 customers at a time (see CustomerTable / useCustomerPages).
+// "Export CSV" downloads every customer matching the current search and filters.
 export default function ShopCustomers() {
   const { profile } = useAuth()
-  const customers = useCustomers(profile.shopId) // newest 200, "Load older" for more
-  const { stats } = useCustomerStats(profile.shopId, `${customers.customers[0]?.id}|${customers.customers.length}`)
-  const total = stats ? stats.total.toLocaleString('en-IN') : customers.loading ? '…' : '—'
+  const { shop } = useShop(profile.shopId)
+  const exportName = (shop?.name || 'washio360').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase()
 
   return (
     <>
       <PageHeader
         title="Customers"
-        subtitle={`${total} registered customers. Search by name, mobile or vehicle number.`}
+        actions={
+          <Link to="/shop/customers/new" className="btn btn-primary">
+            <UserPlus className="h-4 w-4" /> Add customer
+          </Link>
+        }
       />
-      <CustomerTable {...customers} shopId={profile.shopId} onLoadMore={customers.loadMore} totalCount={stats?.total} />
+      <CustomerTable shopId={profile.shopId} detailPath="/shop/customers" exportName={exportName || 'washio360'} />
     </>
   )
 }

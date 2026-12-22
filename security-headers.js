@@ -11,12 +11,12 @@
 //   Permissions-Policy     – the app never needs camera, microphone, location or payments
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
-  "script-src 'self' https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/",
+  "script-src 'self' https://apis.google.com https://www.google.com/recaptcha/ https://www.gstatic.com/recaptcha/",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data: blob:",
   "connect-src 'self' https://*.googleapis.com https://*.cloudfunctions.net https://*.run.app https://*.firebaseio.com wss://*.firebaseio.com https://www.google.com",
-  "frame-src https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/",
+  "frame-src https://washio-360.firebaseapp.com https://www.google.com/recaptcha/ https://recaptcha.google.com/recaptcha/",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -29,5 +29,5 @@ export const SECURITY_HEADERS = {
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'strict-origin-when-cross-origin',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
-  'Cross-Origin-Opener-Policy': 'same-origin',
+  'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
 }

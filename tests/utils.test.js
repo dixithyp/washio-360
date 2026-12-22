@@ -52,3 +52,37 @@ describe('analytics ranges', () => {
     expect(fetchStartFor('all', now)).toBeNull()
   })
 })
+
+import { ordinal } from '../src/utils/helpers'
+describe('ordinal (visit numbers)', () => {
+  it('writes 1st, 2nd, 3rd, 4th, 11th–13th, 21st, 22nd, 101st', () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 101, 111].map(ordinal)).toEqual(
+      ['1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '101st', '111th'],
+    )
+  })
+})
+
+import { formatDay } from '../src/utils/helpers'
+describe('formatDay (registered date)', () => {
+  const ts = (d) => ({ toDate: () => d })
+  it('says Today and Yesterday, and the date for anything older', () => {
+    const now = new Date()
+    const yesterday = new Date(now)
+    yesterday.setDate(now.getDate() - 1)
+    const older = new Date(now)
+    older.setDate(now.getDate() - 5)
+    expect(formatDay(ts(now))).toBe('Today')
+    expect(formatDay(ts(yesterday))).toBe('Yesterday')
+    expect(formatDay(ts(older))).toMatch(/\d{2} \w{3} \d{4}/)
+    expect(formatDay(null)).toBe('—')
+  })
+})
+
+import { whatsAppUrl } from '../src/utils/helpers'
+describe('whatsAppUrl', () => {
+  it('adds +91 to 10-digit numbers and handles empty ones', () => {
+    expect(whatsAppUrl('9876543210')).toBe('https://wa.me/919876543210')
+    expect(whatsAppUrl('919876543210')).toBe('https://wa.me/919876543210')
+    expect(whatsAppUrl('')).toBeNull()
+  })
+})

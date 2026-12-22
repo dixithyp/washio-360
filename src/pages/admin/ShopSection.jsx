@@ -1,9 +1,9 @@
 // Layout for one shop on the Main Admin site: shop header + tabs.
 // Each tab is its own page:
-//   /admin/shops/:shopId            → Details
+//   /admin/shops/:shopId            → Analytics (this shop only) — shown first
+//   /admin/shops/:shopId/details    → Details
 //   /admin/shops/:shopId/customers  → Customers
 //   /admin/shops/:shopId/qr         → QR code
-//   /admin/shops/:shopId/analytics  → Analytics (this shop only)
 import { Link, NavLink, Outlet, useLocation, useParams } from 'react-router-dom'
 import { BarChart3, Info, Pencil, QrCode, Users } from 'lucide-react'
 import Breadcrumbs from '../../components/ui/Breadcrumbs'
@@ -21,10 +21,11 @@ export default function ShopSection() {
   const { shopId } = useParams()
   const { pathname } = useLocation()
   const { shop, loading, error } = useShop(shopId)
-  const customers = useCustomers(shopId) // one live listener (newest 200, "Load older") shared by all tabs
-  // Totals counted on the server; recounted whenever the live list changes
-  const stats = useCustomerStats(shopId, `${customers.customers[0]?.id}|${customers.customers.length}`)
-  const tabName = pathname.endsWith('/customers') ? 'Customers' : pathname.endsWith('/qr') ? 'QR code' : pathname.endsWith('/analytics') ? 'Analytics' : 'Details'
+  // Watches only the newest customer (1 document) so totals refresh when someone registers
+  const newest = useCustomers(shopId, 1)
+  // Totals counted on the server (no customer documents downloaded)
+  const stats = useCustomerStats(shopId, newest.customers[0]?.id)
+  const tabName = pathname.includes('/customers') ? 'Customers' : pathname.endsWith('/qr') ? 'QR code' : pathname.endsWith('/details') ? 'Details' : 'Analytics'
   usePageTitle(shop ? `${shop.name} · ${tabName}` : 'Shop')
 
   if (loading) return <div className="flex justify-center p-12"><Spinner className="h-7 w-7" /></div>
@@ -32,10 +33,10 @@ export default function ShopSection() {
 
   const base = `/admin/shops/${shop.id}`
   const tabs = [
-    { to: base, label: 'Details', icon: Info, end: true },
+    { to: base, label: 'Analytics', icon: BarChart3, end: true },
+    { to: `${base}/details`, label: 'Details', icon: Info },
     { to: `${base}/customers`, label: 'Customers', icon: Users, count: stats.loading ? '…' : stats.stats ? stats.stats.total : '—' },
     { to: `${base}/qr`, label: 'QR code', icon: QrCode },
-    { to: `${base}/analytics`, label: 'Analytics', icon: BarChart3 },
   ]
   const currentTab = tabs.find((t) => (t.end ? pathname === t.to : pathname.startsWith(t.to))) || tabs[0]
 
@@ -93,7 +94,7 @@ export default function ShopSection() {
         </div>
       </nav>
 
-      <Outlet context={{ shop, customers, stats }} />
+      <Outlet context={{ shop, stats }} />
     </>
   )
 }

@@ -1,38 +1,44 @@
-// All the pages (routes) of Washio 360.
+// All the pages (routes) of Washio 360 — everything lives on ONE web address:
+//   /                  home
+//   /register/:shopId  customer QR registration (public, no login)
+//   /login             the single login page; the account's role decides where it goes
+//   /admin/*           Main Admin portal      /shop/*  Shop Admin portal
 // Each part is a separate download (React.lazy), so a customer scanning a QR code
 // only downloads the registration page — not the admin or shop dashboards.
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
-import { isAdminSite } from './utils/site'
+import { getMainSiteUrl, isAdminSite } from './utils/site'
 import { FullPageLoader } from './components/ui/Loader'
 import ErrorBoundary from './components/ErrorBoundary'
 
 const Home = lazy(() => import('./pages/Home'))
-const NotFound = lazy(() => import('./pages/NotFound'))
-// 3. Customer portal (QR registration): public, no login
+// Customer portal (QR registration): public, no login
 const CustomerRegister = lazy(() => import('./pages/customer/CustomerRegister'))
-// 2. Shop Admin portal: /shop/*
-const ShopPortal = lazy(() => import('./portals/ShopPortal'))
-// 1. Main Admin portal: the whole admin site
-const AdminPortal = lazy(() => import('./portals/AdminPortal'))
+// /login, /admin/*, /shop/* (and "page not found")
+const Portals = lazy(() => import('./portals/Portals'))
+
+// The old separate admin address now forwards to the shared login on the main address
+function ForwardToMainSite() {
+  useEffect(() => {
+    window.location.replace(`${getMainSiteUrl()}/login`)
+  }, [])
+  return <FullPageLoader />
+}
 
 export default function App() {
+  if (isAdminSite) return <ForwardToMainSite />
+
   return (
     <BrowserRouter>
       {/* Shows a message + Reload button instead of a blank screen if anything crashes */}
       <ErrorBoundary>
-      <Suspense fallback={<FullPageLoader />}>
-        {isAdminSite ? (
-          <AdminPortal />
-        ) : (
+        <Suspense fallback={<FullPageLoader />}>
           <Routes>
             <Route path="/" element={<Home />} />
             <Route path="/register/:shopId" element={<CustomerRegister />} />
-            <Route path="/shop/*" element={<ShopPortal />} />
-            <Route path="*" element={<NotFound />} />
+            <Route path="/*" element={<Portals />} />
           </Routes>
-        )}
-      </Suspense>
+        </Suspense>
       </ErrorBoundary>
     </BrowserRouter>
   )

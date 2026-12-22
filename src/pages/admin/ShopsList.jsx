@@ -1,16 +1,18 @@
 import { useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { Eye, Pencil, Plus, Search, Store, Trash2 } from 'lucide-react'
 import PageHeader from '../../components/ui/PageHeader'
 import { Spinner } from '../../components/ui/Loader'
 import Alert from '../../components/ui/Alert'
 import ConfirmDialog from '../../components/ui/ConfirmDialog'
+import { useContextMenu } from '../../components/ui/ActionMenu'
 import StatusBadge from '../../components/ui/StatusBadge'
 import Avatar from '../../components/ui/Avatar'
 import EmptyState from '../../components/ui/EmptyState'
 import SegmentedControl from '../../components/ui/SegmentedControl'
 import { useShops } from '../../hooks/useShops'
 import { useCustomerCounts } from '../../hooks/useCustomerCounts'
+import { useRowClicks } from '../../hooks/useRowClicks'
 import { deleteShop } from '../../services/shopService'
 import { formatDate, friendlyError } from '../../utils/helpers'
 
@@ -38,6 +40,25 @@ export default function ShopsList() {
   )
 
   const activeCount = shops.filter((s) => s.active).length
+
+  // Click a shop to view it, double-click to edit, right-click (or long-press) for the actions
+  const navigate = useNavigate()
+  const { openMenu, menu: rowMenu } = useContextMenu()
+  const rowClicks = useRowClicks()
+  const openShop = (shop) => navigate(`/admin/shops/${shop.id}`)
+  const editShop = (shop) => navigate(`/admin/shops/${shop.id}/edit`)
+  const menuFor = (shop) => [
+    { label: 'View', icon: Eye, onClick: () => openShop(shop) },
+    { label: 'Edit', icon: Pencil, onClick: () => editShop(shop) },
+    { label: 'Delete', icon: Trash2, danger: true, onClick: () => setToDelete(shop) },
+  ]
+  const rowHandlers = (shop) => ({
+    ...rowClicks({ onView: () => openShop(shop), onEdit: () => editShop(shop) }),
+    onContextMenu: (e) => openMenu(e, menuFor(shop)),
+    tabIndex: 0,
+    title: 'Click to view · double-click to edit · right-click for actions',
+    'aria-label': `${shop.name}. Press Enter to view.`,
+  })
 
   async function confirmDelete() {
     setDeleting(true)
@@ -141,15 +162,15 @@ export default function ShopsList() {
                 </thead>
                 <tbody className="divide-y divide-line">
                   {filtered.map((shop) => (
-                    <tr key={shop.id} className="group transition-colors hover:bg-brand-50/50">
+                    <tr key={shop.id} className="group cursor-pointer transition-colors outline-none select-none hover:bg-brand-50/50 focus-visible:bg-brand-50" {...rowHandlers(shop)}>
                       <td className="px-6 py-4">
-                        <Link to={`/admin/shops/${shop.id}`} className="flex items-center gap-3">
+                        <div className="flex items-center gap-3">
                           <Avatar name={shop.name} size="sm" />
                           <span className="min-w-0">
                             <span className="block font-semibold text-navy-900 group-hover:text-brand-700">{shop.name}</span>
                             <span className="block text-xs text-slate-500">{shop.ownerName}</span>
                           </span>
-                        </Link>
+                        </div>
                       </td>
                       <td className="px-4 py-4 text-slate-600 tabular-nums">{shop.phone}</td>
                       <td className="px-4 py-4 text-slate-600">{shop.adminEmail}</td>
@@ -186,11 +207,11 @@ export default function ShopsList() {
             <ul className="divide-y divide-line xl:hidden">
               {filtered.map((shop) => (
                 <li key={shop.id} className="p-4 sm:p-5">
-                  <div className="flex items-start gap-3">
+                  <div className="flex cursor-pointer touch-manipulation items-start gap-3 rounded-lg outline-none select-none focus-visible:bg-brand-50" role="button" {...rowHandlers(shop)}>
                     <Avatar name={shop.name} size="md" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-2">
-                        <Link to={`/admin/shops/${shop.id}`} className="truncate font-semibold text-navy-900">{shop.name}</Link>
+                        <span className="truncate font-semibold text-navy-900">{shop.name}</span>
                         <StatusBadge active={shop.active} />
                       </div>
                       <p className="text-sm text-slate-500">{shop.ownerName} · {shop.phone}</p>
@@ -216,6 +237,9 @@ export default function ShopsList() {
           </>
         )}
       </div>
+
+      {/* Right-click menu (View / Edit / Delete) */}
+      {rowMenu}
 
       <ConfirmDialog
         open={!!toDelete}

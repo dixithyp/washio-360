@@ -3,11 +3,30 @@ import { ArrowUpRight } from 'lucide-react'
 import DropIcon from './DropIcon'
 
 // Statistic card. variant="hero" is the navy highlight card.
+// size="sm" is a compact card (icon beside the number) for rows of small boxes.
 // Pass `to` to make the whole card a link (e.g. to a filtered list).
-export default function StatCard({ icon, label, value, hint, tone = 'blue', to, variant = 'default' }) {
+export default function StatCard({ icon, label, value, hint, tone = 'blue', to, variant = 'default', size = 'md' }) {
   const hero = variant === 'hero'
+  const small = size === 'sm'
 
-  const content = (
+  const arrow = to && (
+    <ArrowUpRight
+      className={`transition duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 ${small ? 'h-4 w-4' : 'h-5 w-5'} ${
+        hero ? 'text-brand-200' : 'text-slate-300 group-hover:text-brand-500'
+      }`}
+    />
+  )
+
+  const content = small ? (
+    <div className="relative flex items-center gap-3">
+      <DropIcon icon={icon} tone={hero ? 'electric' : tone} size="sm" />
+      <div className="min-w-0 flex-1">
+        <p className={`truncate text-xs font-medium ${hero ? 'text-brand-100/80' : 'text-slate-500'}`}>{label}</p>
+        <p className={`font-display text-xl leading-tight font-bold tracking-tight ${hero ? 'text-white' : 'text-navy-900'}`}>{value}</p>
+      </div>
+      {arrow && <span className="self-start">{arrow}</span>}
+    </div>
+  ) : (
     <>
       {hero && <div className="tread pointer-events-none absolute inset-0" />}
       {hero && (
@@ -15,13 +34,7 @@ export default function StatCard({ icon, label, value, hint, tone = 'blue', to, 
       )}
       <div className="relative flex items-start justify-between">
         <DropIcon icon={icon} tone={hero ? 'electric' : tone} />
-        {to && (
-          <ArrowUpRight
-            className={`h-5 w-5 transition duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 ${
-              hero ? 'text-brand-200' : 'text-slate-300 group-hover:text-brand-500'
-            }`}
-          />
-        )}
+        {arrow}
       </div>
       <p className={`relative mt-5 text-sm font-medium ${hero ? 'text-brand-100/80' : 'text-slate-500'}`}>{label}</p>
       <p className={`relative mt-1 font-display text-3xl font-bold tracking-tight ${hero ? 'text-white' : 'text-navy-900'}`}>
@@ -31,7 +44,7 @@ export default function StatCard({ icon, label, value, hint, tone = 'blue', to, 
     </>
   )
 
-  const base = `group relative overflow-hidden rounded-2xl p-5 sm:p-6 ${
+  const base = `group relative overflow-hidden rounded-2xl ${small ? 'p-3.5 sm:p-4' : 'p-5 sm:p-6'} ${
     hero ? 'bg-navy-900 shadow-lift' : 'card'
   }`
 

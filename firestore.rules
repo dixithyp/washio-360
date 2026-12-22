@@ -48,17 +48,65 @@ service cloud.firestore {
         && vehicleNumber != 'KA19';
     }
 
-    // Checks every field a customer submits from the QR form
-    function isValidCustomer(shopId) {
+    function phonePath(shopId, mobile) {
+      return /databases/$(database)/documents/shops/$(shopId)/phones/$(mobile);
+    }
+
+    function customerPath(shopId, customerId) {
+      return /databases/$(database)/documents/shops/$(shopId)/customers/$(customerId);
+    }
+
+    // Checks every field a customer submits from the QR form.
+    // The customer must be saved together with their mobile number's history record
+    // (phones/{mobile}), which hands out the visit number: 1st visit, 2nd visit, …
+    function isValidCustomer(shopId, customerId) {
       let d = request.resource.data;
       return shopIsOpen(shopId)
-        && d.keys().hasOnly(['fullName', 'mobile', 'vehicleNumber', 'vehicleType', 'createdAt'])
-        && d.keys().hasAll(['fullName', 'mobile', 'vehicleNumber', 'vehicleType', 'createdAt'])
+        && d.keys().hasOnly(['fullName', 'mobile', 'vehicleNumber', 'vehicleType', 'visitNumber', 'createdAt'])
+        && d.keys().hasAll(['fullName', 'mobile', 'vehicleNumber', 'vehicleType', 'visitNumber', 'createdAt'])
         && d.fullName is string && d.fullName.size() >= 2 && d.fullName.size() <= 60
+        && !d.fullName.matches('.*[0-9].*') // names never contain numbers
         && d.mobile is string && d.mobile.matches('^[0-9]{10}$')
         && isValidVehicleNumber(d.vehicleNumber)
         && d.vehicleType in ['Car', 'Bike']
-        && d.createdAt == request.time;
+        && d.visitNumber is int && d.visitNumber >= 1
+        && d.createdAt == request.time
+        && existsAfter(phonePath(shopId, d.mobile))
+        && getAfter(phonePath(shopId, d.mobile)).data.visits == d.visitNumber
+        && getAfter(phonePath(shopId, d.mobile)).data.lastCustomerId == customerId;
+    }
+
+    // A mobile number's history may only change together with a brand-new customer
+    // registration (same write), and the visit count only goes up by one.
+    function isValidPhoneWrite(shopId, mobile, expectedVisits) {
+      let d = request.resource.data;
+      return shopIsOpen(shopId)
+        && mobile.matches('^[0-9]{10}$')
+        && d.keys().hasOnly(['visits', 'vehicles', 'lastCustomerId', 'lastVisitAt'])
+        && d.keys().hasAll(['visits', 'vehicles', 'lastCustomerId', 'lastVisitAt'])
+        && d.visits is int && d.visits == expectedVisits
+        && d.lastVisitAt == request.time
+        && d.lastCustomerId is string && d.lastCustomerId.size() > 0 && d.lastCustomerId.size() <= 40
+        && d.vehicles is list && d.vehicles.size() >= 1 && d.vehicles.size() <= 10
+        && !exists(customerPath(shopId, d.lastCustomerId))
+        && existsAfter(customerPath(shopId, d.lastCustomerId))
+        && getAfter(customerPath(shopId, d.lastCustomerId)).data.mobile == mobile
+        && d.vehicles[0] == {
+          'n': getAfter(customerPath(shopId, d.lastCustomerId)).data.vehicleNumber,
+          't': getAfter(customerPath(shopId, d.lastCustomerId)).data.vehicleType
+        };
+    }
+
+    // Shop owner / Main Admin edits a customer's details (never the visit number or date)
+    function isValidCustomerEdit() {
+      let d = request.resource.data;
+      return d.diff(resource.data).affectedKeys().hasOnly(['fullName', 'mobile', 'vehicleNumber', 'vehicleType', 'updatedAt'])
+        && d.fullName is string && d.fullName.size() >= 2 && d.fullName.size() <= 60
+        && !d.fullName.matches('.*[0-9].*') // names never contain numbers
+        && d.mobile is string && d.mobile.matches('^[0-9]{10}$')
+        && isValidVehicleNumber(d.vehicleNumber)
+        && d.vehicleType in ['Car', 'Bike']
+        && (!('updatedAt' in d.diff(resource.data).affectedKeys()) || d.updatedAt == request.time);
     }
 
     // ---------- users: who is an admin, and of which shop ----------
@@ -83,11 +131,19 @@ service cloud.firestore {
       // ---------- customers of this shop ----------
       match /customers/{customerId} {
         allow read: if isSuperAdmin() || isShopAdminOf(shopId);
-        allow create: if isValidCustomer(shopId); // public QR form (no login)
-        allow update: if (isSuperAdmin() || isShopAdminOf(shopId))
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['vehicleNumber'])
-          && request.resource.data.diff(resource.data).affectedKeys().hasAny(['vehicleNumber'])
-          && isValidVehicleNumber(request.resource.data.vehicleNumber);
+        allow create: if isValidCustomer(shopId, customerId); // public QR form (no login)
+        allow update: if (isSuperAdmin() || isShopAdminOf(shopId)) && isValidCustomerEdit();
+        allow delete: if isSuperAdmin() || isShopAdminOf(shopId);
+      }
+
+      // ---------- phones: a mobile number's earlier vehicles + visit count ----------
+      // Anyone on the QR page may read ONE number's record (to fill in their vehicle);
+      // it holds no names. Nobody can list them except the shop's admins.
+      match /phones/{mobile} {
+        allow get: if shopIsOpen(shopId) || isSuperAdmin() || isShopAdminOf(shopId);
+        allow list: if isSuperAdmin() || isShopAdminOf(shopId);
+        allow create: if isValidPhoneWrite(shopId, mobile, 1);
+        allow update: if isValidPhoneWrite(shopId, mobile, resource.data.visits + 1);
         allow delete: if isSuperAdmin();
       }
     }

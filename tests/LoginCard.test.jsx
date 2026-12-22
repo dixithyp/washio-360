@@ -1,33 +1,36 @@
-// Workflow: signing in (Main Admin and Shop owner share this login screen)
+// Workflow: signing in. Main Admin and shop owners share ONE login page (/login);
+// the account's role decides which dashboard opens.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
 const auth = {
+  user: null,
+  loading: false,
   login: vi.fn(),
-  sendLoginLink: vi.fn(),
-  isLoginLink: vi.fn(() => false),
-  savedLinkEmail: vi.fn(() => ''),
-  loginWithLink: vi.fn(),
+  loginWithGoogle: vi.fn(),
+  logout: vi.fn(),
   resetPassword: vi.fn(),
 }
-vi.mock('../src/context/AuthContext', () => ({ useAuth: () => auth }))
+vi.mock('../src/context/AuthContext', () => ({
+  useAuth: () => auth,
+  HOME_FOR_ROLE: { super_admin: '/admin', shop_admin: '/shop' },
+}))
 
 const { default: LoginCard } = await import('../src/components/LoginCard')
 
 beforeEach(() => {
-  Object.values(auth).forEach((fn) => fn.mockClear())
-  auth.isLoginLink.mockReturnValue(false)
-  auth.savedLinkEmail.mockReturnValue('')
+  for (const fn of [auth.login, auth.loginWithGoogle, auth.logout, auth.resetPassword]) fn.mockReset()
 })
 
 function renderLogin() {
   return render(
-    <MemoryRouter initialEntries={['/shop/login']}>
+    <MemoryRouter initialEntries={['/login']}>
       <Routes>
-        <Route path="/shop/login" element={<LoginCard title="Login" subtitle="Sign in" role="shop_admin" redirectTo="/shop" />} />
-        <Route path="/shop" element={<p>Dashboard</p>} />
+        <Route path="/login" element={<LoginCard />} />
+        <Route path="/shop" element={<p>Shop dashboard</p>} />
+        <Route path="/admin" element={<p>Admin dashboard</p>} />
       </Routes>
     </MemoryRouter>,
   )
@@ -53,49 +56,57 @@ describe('LoginCard – password', () => {
     await user.click(screen.getByRole('button', { name: 'Show password' }))
     expect(auth.login).not.toHaveBeenCalled()
   })
+
+  it('a shop owner lands on the shop dashboard', async () => {
+    const user = userEvent.setup()
+    auth.login.mockResolvedValue({ role: 'shop_admin' })
+    renderLogin()
+    await user.type(screen.getByLabelText('Email'), 'owner@example.com')
+    await user.type(screen.getByLabelText('Password'), 'secret123')
+    await user.click(screen.getByRole('button', { name: /^Sign in/ }))
+    expect(await screen.findByText('Shop dashboard')).toBeInTheDocument()
+    expect(auth.login).toHaveBeenCalledWith('owner@example.com', 'secret123')
+  })
+
+  it('a Main Admin lands on the admin dashboard', async () => {
+    const user = userEvent.setup()
+    auth.login.mockResolvedValue({ role: 'super_admin' })
+    renderLogin()
+    await user.type(screen.getByLabelText('Email'), 'admin@example.com')
+    await user.type(screen.getByLabelText('Password'), 'secret123')
+    await user.click(screen.getByRole('button', { name: /^Sign in/ }))
+    expect(await screen.findByText('Admin dashboard')).toBeInTheDocument()
+  })
 })
 
-describe('LoginCard – email sign-in link', () => {
-  it('sends a sign-in link and asks the user to check their email', async () => {
+describe('LoginCard – Google', () => {
+  it('has no email-link option any more', () => {
+    renderLogin()
+    expect(screen.queryByRole('button', { name: /Email link/ })).not.toBeInTheDocument()
+  })
+
+  it('signs in with Google and opens the right dashboard', async () => {
     const user = userEvent.setup()
-    auth.sendLoginLink.mockResolvedValue()
+    auth.loginWithGoogle.mockResolvedValue({ role: 'super_admin' })
     renderLogin()
-    await user.click(screen.getByRole('button', { name: 'Email link' }))
-    await user.type(screen.getByLabelText('Email'), 'owner@example.com')
-    await user.click(screen.getByRole('button', { name: /Email me a sign-in link/ }))
-    expect(auth.sendLoginLink).toHaveBeenCalledWith('owner@example.com')
-    expect(await screen.findByText('Check your email')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Resend link in/ })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: 'Continue with Google' }))
+    expect(await screen.findByText('Admin dashboard')).toBeInTheDocument()
   })
 
-  it('opening the link on the same device signs in straight away', async () => {
-    auth.isLoginLink.mockReturnValue(true)
-    auth.savedLinkEmail.mockReturnValue('owner@example.com')
-    auth.loginWithLink.mockResolvedValue({ role: 'shop_admin' })
-    renderLogin()
-    expect(await screen.findByText('Dashboard')).toBeInTheDocument()
-    expect(auth.loginWithLink).toHaveBeenCalledWith('owner@example.com', 'shop_admin')
-  })
-
-  it('on another device, asks to confirm the email first', async () => {
+  it('shows why an unregistered Google account cannot sign in', async () => {
     const user = userEvent.setup()
-    auth.isLoginLink.mockReturnValue(true)
-    auth.savedLinkEmail.mockReturnValue('')
-    auth.loginWithLink.mockResolvedValue({ role: 'shop_admin' })
+    auth.loginWithGoogle.mockRejectedValue(new Error('This account is not registered with Washio 360.'))
     renderLogin()
-    expect(screen.getByRole('heading', { name: 'Confirm your email' })).toBeInTheDocument()
-    expect(auth.loginWithLink).not.toHaveBeenCalled()
-    await user.type(screen.getByLabelText('Email'), 'owner@example.com')
-    await user.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(await screen.findByText('Dashboard')).toBeInTheDocument()
-    expect(auth.loginWithLink).toHaveBeenCalledWith('owner@example.com', 'shop_admin')
+    await user.click(screen.getByRole('button', { name: 'Continue with Google' }))
+    expect(await screen.findByText(/not registered with Washio 360/)).toBeInTheDocument()
   })
 
-  it('an expired link shows a clear message', async () => {
-    auth.isLoginLink.mockReturnValue(true)
-    auth.savedLinkEmail.mockReturnValue('owner@example.com')
-    auth.loginWithLink.mockRejectedValue({ code: 'auth/invalid-action-code' })
+  it('closing the Google window shows no error', async () => {
+    const user = userEvent.setup()
+    auth.loginWithGoogle.mockRejectedValue({ code: 'auth/popup-closed-by-user' })
     renderLogin()
-    expect(await screen.findByText(/expired or was already used/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Continue with Google' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeEnabled()
   })
 })

@@ -7,7 +7,7 @@
 // On desktop the sidebar can be collapsed to an icon rail; the choice is remembered.
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
-import { CalendarDays, ChevronsLeft, ChevronsRight, LogOut, Menu, X } from 'lucide-react'
+import { ChevronsLeft, ChevronsRight, LogOut, Menu, Power, X } from 'lucide-react'
 import Logo, { LogoMark } from '../ui/Logo'
 import Alert from '../ui/Alert'
 import OfflineBanner from '../ui/OfflineBanner'
@@ -16,11 +16,64 @@ import { useAuth } from '../../context/AuthContext'
 import { friendlyError } from '../../utils/helpers'
 import { useEscapeKey } from '../../hooks/useEscapeKey'
 import { useFocusTrap } from '../../hooks/useFocusTrap'
+import { HeaderSlotsContext } from './headerSlots'
 
 const COLLAPSE_KEY = 'washio-sidebar-collapsed'
 
-function todayLabel() {
-  return new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })
+// Top-right "Shop Admin" / "Main Admin" button. Tapping it shows only a red power button,
+// which asks for confirmation before logging out.
+function AccountButton({ initial, portalName, onLogout }) {
+  const [open, setOpen] = useState(false)
+  const boxRef = useRef(null)
+  useEscapeKey(open, () => setOpen(false))
+
+  // Close when tapping anywhere else
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e) => {
+      if (!boxRef.current?.contains(e.target)) setOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('touchstart', onDown)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('touchstart', onDown)
+    }
+  }, [open])
+
+  return (
+    <div ref={boxRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-label={`${portalName}: show log out button`}
+        className="flex items-center gap-2 rounded-full bg-brand-50 py-1 pr-1 pl-1 text-xs font-semibold text-brand-700 ring-1 ring-brand-100 transition hover:bg-brand-100 focus-visible:ring-4 focus-visible:ring-brand-500/25 focus-visible:outline-none sm:pr-3"
+      >
+        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-brand-500 font-display text-xs font-bold text-white">
+          {initial}
+        </span>
+        <span className="hidden sm:inline">{portalName}</span>
+      </button>
+
+      {open && (
+        <div className="absolute top-full right-0 z-40 mt-2 rounded-full bg-white p-1.5 shadow-lift ring-1 ring-line">
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false)
+              onLogout()
+            }}
+            className="flex h-10 w-10 items-center justify-center rounded-full bg-red-600 text-white transition hover:bg-red-700 focus-visible:ring-4 focus-visible:ring-red-500/30 focus-visible:outline-none"
+            title="Log out"
+            aria-label="Log out"
+          >
+            <Power className="h-5 w-5" strokeWidth={2.5} />
+          </button>
+        </div>
+      )}
+    </div>
+  )
 }
 
 function readCollapsed() {
@@ -43,6 +96,9 @@ export default function DashboardLayout({ navItems, navGroups, portalName, sideb
   useEscapeKey(menuOpen, () => setMenuOpen(false))
   const drawerRef = useRef(null)
   useFocusTrap(drawerRef, menuOpen)
+  // Top-bar slots that PageHeader fills (see headerSlots.js)
+  const [titleSlot, setTitleSlot] = useState(null)
+  const [actionsSlot, setActionsSlot] = useState(null)
 
   // Desktop sidebar width, shared with fixed elements (e.g. the pagination bar) via a CSS variable.
   useEffect(() => {
@@ -79,15 +135,6 @@ export default function DashboardLayout({ navItems, navGroups, portalName, sideb
           <X className="h-5 w-5" />
         </button>
       </div>
-
-      {!rail && (
-        <div className="relative px-6">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1 text-[11px] font-semibold tracking-[0.12em] text-brand-200 uppercase ring-1 ring-white/10">
-            <span className="h-1.5 w-1.5 rounded-full bg-brand-400" />
-            {portalName}
-          </span>
-        </div>
-      )}
 
       <nav className={`relative flex-1 pb-4 ${rail ? 'px-3 pt-4' : 'px-3 pt-4'}`} aria-label={`${portalName} navigation`}>
         {groups.map((group) => (
@@ -176,7 +223,7 @@ export default function DashboardLayout({ navItems, navGroups, portalName, sideb
           )}
           <button
             onClick={() => setLogoutDialogOpen(true)}
-            className="icon-btn text-slate-400 hover:bg-white/10 hover:text-white"
+            className="icon-btn shrink-0 bg-red-600 text-white hover:bg-red-700 hover:text-white"
             title="Log out"
             aria-label="Log out"
           >
@@ -188,6 +235,7 @@ export default function DashboardLayout({ navItems, navGroups, portalName, sideb
   )
 
   return (
+    <HeaderSlotsContext.Provider value={{ title: titleSlot, actions: actionsSlot }}>
     <div className="min-h-screen bg-surface">
       {/* Desktop sidebar */}
       <aside
@@ -213,12 +261,11 @@ export default function DashboardLayout({ navItems, navGroups, portalName, sideb
           <div className="lg:hidden">
             <Logo size={30} />
           </div>
-          <div className="hidden items-center gap-2 text-sm text-slate-500 lg:flex">
-            <CalendarDays className="h-4 w-4 text-brand-500" />
-            {todayLabel()}
-          </div>
-          <div className="ml-auto hidden items-center gap-3 sm:flex">
-            <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-semibold text-brand-700">{portalName}</span>
+          {/* Desktop: the page title and its main buttons are placed here by PageHeader */}
+          <div ref={setTitleSlot} className="hidden min-w-0 flex-1 lg:block" />
+          <div className="ml-auto flex shrink-0 items-center gap-3">
+            <div ref={setActionsSlot} className="hidden items-center gap-2 lg:flex" />
+            <AccountButton initial={initial} portalName={portalName} onLogout={() => setLogoutDialogOpen(true)} />
           </div>
         </header>
 
@@ -234,11 +281,12 @@ export default function DashboardLayout({ navItems, navGroups, portalName, sideb
         title="Confirm logout"
         message="Are you sure you want to log out?"
         confirmLabel="Log out"
-        tone="primary"
+        tone="danger"
         busy={logoutBusy}
         onConfirm={confirmLogout}
         onCancel={() => setLogoutDialogOpen(false)}
       />
     </div>
+    </HeaderSlotsContext.Provider>
   )
 }

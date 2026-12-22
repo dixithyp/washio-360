@@ -3,6 +3,13 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 // App itself doesn't start Firebase (its pages load it on demand), so it is safe to import directly.
 import App from './App.jsx'
+import { reloadForNewVersion } from './utils/reloadForNewVersion'
+
+// A page file from an older version couldn't be loaded (a new version was deployed while this
+// page was open): reload to get the new version, before React shows the crash screen.
+window.addEventListener('vite:preloadError', (event) => {
+  if (reloadForNewVersion()) event.preventDefault()
+})
 
 const root = createRoot(document.getElementById('root'))
 

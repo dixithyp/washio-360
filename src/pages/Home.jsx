@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ArrowRight, QrCode, Store } from 'lucide-react'
 import Logo from '../components/ui/Logo'
+import YentroxLink from '../components/ui/YentroxLink'
 
 export default function Home() {
   return (
@@ -19,7 +20,7 @@ export default function Home() {
             Customers scan your shop's QR code and register in seconds. No app, no account.
           </p>
           <div className="mt-10 w-full max-w-sm">
-            <Link to="/shop/login" className="group card flex items-center gap-4 p-5 text-left transition hover:-translate-y-0.5 hover:shadow-lg">
+            <Link to="/login" className="group card flex items-center gap-4 p-5 text-left transition hover:-translate-y-0.5 hover:shadow-lg">
               <Store className="h-8 w-8 text-brand-600" />
               <div className="flex-1">
                 <p className="font-semibold text-navy-900">Login</p>
@@ -28,7 +29,7 @@ export default function Home() {
             </Link>
           </div>
         </div>
-        <p className="pb-2 text-center text-xs text-blue-200/60">Powered by Yentrox Technologies</p>
+        <p className="pb-2 text-center text-xs text-blue-200/60"><YentroxLink className="hover:text-white" /></p>
       </div>
     </div>
   )

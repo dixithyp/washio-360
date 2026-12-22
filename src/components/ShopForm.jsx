@@ -5,6 +5,8 @@ import Alert from './ui/Alert'
 import DropIcon from './ui/DropIcon'
 import { Spinner } from './ui/Loader'
 import { friendlyError } from '../utils/helpers'
+import { cleanNameInput, nameError } from '../utils/customerValidation'
+import FieldError from './ui/FieldError'
 
 const empty = { name: '', ownerName: '', phone: '', address: '', adminEmail: '', adminPassword: '', confirmPassword: '', active: true }
 
@@ -19,6 +21,14 @@ export default function ShopForm({ mode = 'create', initialValues, onSubmit, sub
   const set = (field) => (e) =>
     setValues((v) => ({ ...v, [field]: e.target.type === 'checkbox' ? e.target.checked : e.target.value }))
 
+  // Owner name: numbers and symbols are removed as they're typed
+  const [ownerNotice, setOwnerNotice] = useState('')
+  function setOwnerName(e) {
+    const { value, removed } = cleanNameInput(e.target.value)
+    setOwnerNotice(removed ? "Numbers and symbols aren't allowed in a name." : '')
+    setValues((v) => ({ ...v, ownerName: value }))
+  }
+
   const submittingRef = useRef(false) // blocks a double click before the button disables
 
   async function handleSubmit(e) {
@@ -26,7 +36,8 @@ export default function ShopForm({ mode = 'create', initialValues, onSubmit, sub
     if (submittingRef.current) return
     setError('')
     if (!values.name.trim()) return setError('Please enter the shop name.')
-    if (values.ownerName.trim().length < 2) return setError("Please enter the owner's name (at least 2 characters).")
+    const ownerProblem = nameError(values.ownerName)
+    if (ownerProblem) return setError(`Owner name: ${ownerProblem}`)
     if (!/^[0-9]{10}$/.test(values.phone.trim())) return setError('Phone number must be 10 digits.')
     if (values.address.trim().length < 5) return setError('Please enter the full shop address (at least 5 characters).')
     if (isCreate && values.adminPassword.length < 6) return setError('Password must be at least 6 characters.')
@@ -65,7 +76,8 @@ export default function ShopForm({ mode = 'create', initialValues, onSubmit, sub
           </div>
           <div>
             <label className="label" htmlFor="ownerName">Owner name *</label>
-            <input id="ownerName" className="input" required maxLength={60} value={values.ownerName} onChange={set('ownerName')} placeholder="Ravi Kumar" />
+            <input id="ownerName" className="input" required maxLength={60} value={values.ownerName} onChange={setOwnerName} placeholder="Ravi Kumar" aria-describedby="ownerName-msg" />
+            <FieldError id="ownerName-msg">{ownerNotice}</FieldError>
           </div>
           <div>
             <label className="label" htmlFor="phone">Phone number *</label>

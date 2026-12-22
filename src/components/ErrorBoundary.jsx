@@ -3,13 +3,7 @@
 // page files that no longer exist. That is fixed by reloading once, which we do automatically.
 import { Component } from 'react'
 import { AlertTriangle, RefreshCw } from 'lucide-react'
-
-const RELOAD_FLAG = 'washio-reloaded-after-chunk-error'
-
-function isOutdatedFilesError(error) {
-  const msg = String(error?.message || error)
-  return /dynamically imported module|Importing a module script failed|Failed to fetch|error loading dynamically|Outdated Optimize Dep/i.test(msg)
-}
+import { isOutdatedFilesError, reloadForNewVersion } from '../utils/reloadForNewVersion'
 
 export default class ErrorBoundary extends Component {
   constructor(props) {
@@ -23,26 +17,8 @@ export default class ErrorBoundary extends Component {
 
   componentDidCatch(error, info) {
     console.error('Washio 360 crashed:', error, info?.componentStack)
-    if (isOutdatedFilesError(error)) {
-      try {
-        if (!sessionStorage.getItem(RELOAD_FLAG)) {
-          sessionStorage.setItem(RELOAD_FLAG, '1')
-          window.location.reload()
-          return
-        }
-      } catch {
-        /* storage blocked: show the message instead */
-      }
-    }
-  }
-
-  componentDidMount() {
-    // The page loaded fine: allow one automatic reload again next time
-    try {
-      sessionStorage.removeItem(RELOAD_FLAG)
-    } catch {
-      /* ignore */
-    }
+    // Outdated page files after a new deploy: reload once (at most every 15 s, so no reload loop)
+    if (isOutdatedFilesError(error)) reloadForNewVersion()
   }
 
   render() {

@@ -20,6 +20,8 @@ import {
   limit,
   serverTimestamp,
   writeBatch,
+  where,
+  Timestamp,
 } from 'firebase/firestore'
 import { firebaseConfig } from '../firebase/config'
 import { db } from '../firebase/db'
@@ -62,6 +64,13 @@ export async function getShop(shopId) {
 
 export async function countCustomers(shopId) {
   const snap = await getCountFromServer(collection(db, 'shops', shopId, 'customers'))
+  return snap.data().count
+}
+
+// Customers who registered at a shop on or after `since` (a Date). Counted on the server.
+export async function countCustomersSince(shopId, since) {
+  const q = query(collection(db, 'shops', shopId, 'customers'), where('createdAt', '>=', Timestamp.fromDate(since)))
+  const snap = await getCountFromServer(q)
   return snap.data().count
 }
 
@@ -156,15 +165,17 @@ export async function deleteShop(shop) {
   pause.set(doc(db, 'publicShops', shop.id), { active: false }, { merge: true }) // works even if a previous attempt removed it
   await pause.commit()
 
-  // 2. Customers
-  const customersRef = collection(db, 'shops', shop.id, 'customers')
-  // Firestore allows max 500 writes per batch, so delete customers in chunks
-  while (true) {
-    const snap = await getDocs(query(customersRef, limit(400)))
-    if (snap.empty) break
-    const batch = writeBatch(db)
-    snap.docs.forEach((d) => batch.delete(d.ref))
-    await batch.commit()
+  // 2. Customers, then their mobile-number history records
+  for (const sub of ['customers', 'phones']) {
+    const ref = collection(db, 'shops', shop.id, sub)
+    // Firestore allows max 500 writes per batch, so delete in chunks
+    while (true) {
+      const snap = await getDocs(query(ref, limit(400)))
+      if (snap.empty) break
+      const batch = writeBatch(db)
+      snap.docs.forEach((d) => batch.delete(d.ref))
+      await batch.commit()
+    }
   }
   // 3. Owner's login (best effort: if functions aren't deployed, the admin removes it by hand)
   let loginDeleted = false

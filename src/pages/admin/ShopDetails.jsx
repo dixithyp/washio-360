@@ -36,11 +36,11 @@ export default function ShopDetails() {
   return (
     <>
       {/* Summary — each card opens the Customers tab, filtered */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard to={base} icon={Users} tone="navy" label="Customers" value={show('total')} />
-        <StatCard to={`${base}?date=today`} icon={CalendarCheck} tone="green" label="Registered today" value={show('today')} />
-        <StatCard to={`${base}?type=Car`} icon={Car} label="Cars" value={show('cars')} />
-        <StatCard to={`${base}?type=Bike`} icon={Bike} tone="amber" label="Bikes" value={show('bikes')} />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard to={base} icon={Users} tone="navy" label="Customers" value={show('total')} size="sm" />
+        <StatCard to={`${base}?date=today`} icon={CalendarCheck} tone="green" label="Registered today" value={show('today')} size="sm" />
+        <StatCard to={`${base}?type=Car`} icon={Car} label="Cars" value={show('cars')} size="sm" />
+        <StatCard to={`${base}?type=Bike`} icon={Bike} tone="amber" label="Bikes" value={show('bikes')} size="sm" />
       </div>
       {stats.error && <div className="mt-4"><Alert>{stats.error}</Alert></div>}
 

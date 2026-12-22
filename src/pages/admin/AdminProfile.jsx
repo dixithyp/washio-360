@@ -91,7 +91,7 @@ export default function AdminProfile() {
             <KeyRound className="h-4 w-4" /> Change password
           </button>
           {openLogoutDialog && (
-            <button className="btn btn-secondary" onClick={openLogoutDialog}>
+            <button className="btn btn-danger" onClick={openLogoutDialog}>
               <LogOut className="h-4 w-4" /> Log out
             </button>
           )}

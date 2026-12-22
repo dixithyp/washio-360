@@ -13,6 +13,8 @@ import { useAuth } from '../../context/AuthContext'
 import { useShop } from '../../hooks/useShops'
 import { updateOwnShopDetails } from '../../services/shopService'
 import { friendlyError } from '../../utils/helpers'
+import { cleanNameInput, nameError } from '../../utils/customerValidation'
+import FieldError from '../../components/ui/FieldError'
 
 function Detail({ icon: Icon, label, children }) {
   return (
@@ -34,11 +36,17 @@ function EditDetailsForm({ shop, onDone }) {
   const [address, setAddress] = useState(shop.address || '')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
+  const [nameNotice, setNameNotice] = useState('')
+  function changeOwnerName(e) {
+    const { value, removed } = cleanNameInput(e.target.value)
+    setNameNotice(removed ? "Numbers and symbols aren't allowed in a name." : '')
+    setOwnerName(value)
+  }
 
   async function save(e) {
     e.preventDefault()
-    const name = ownerName.trim()
-    if (name.length < 2 || name.length > 60) return setError('Name must be 2 to 60 characters.')
+    const nameProblem = nameError(ownerName)
+    if (nameProblem) return setError(nameProblem)
     if (address.trim().length < 5 || address.trim().length > 200) return setError('Address must be 5 to 200 characters.')
     setError('')
     setSaving(true)
@@ -56,7 +64,8 @@ function EditDetailsForm({ shop, onDone }) {
       <Alert>{error}</Alert>
       <div>
         <label className="label" htmlFor="ownerName">Owner name</label>
-        <input id="ownerName" className="input" maxLength={60} value={ownerName} onChange={(e) => setOwnerName(e.target.value)} disabled={saving} />
+        <input id="ownerName" className="input" maxLength={60} value={ownerName} onChange={changeOwnerName} disabled={saving} aria-describedby="ownerName-msg" />
+        <FieldError id="ownerName-msg">{nameNotice}</FieldError>
       </div>
       <div>
         <label className="label" htmlFor="address">Shop address</label>
@@ -117,7 +126,7 @@ export default function ShopProfile() {
         title="Shop details"
         subtitle="Your shop's information and account security."
         actions={
-          <button type="button" className="btn btn-secondary" onClick={openLogoutDialog}>
+          <button type="button" className="btn btn-danger" onClick={openLogoutDialog}>
             <LogOut className="h-4 w-4" />
             Log out
           </button>

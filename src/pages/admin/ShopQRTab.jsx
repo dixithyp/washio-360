@@ -1,4 +1,4 @@
-// Shop → QR code tab: this shop's registration QR code and poster download.
+// Shop → QR code tab: this shop's registration QR code, poster download and printing.
 import { useOutletContext } from 'react-router-dom'
 import ShopQRCode from '../../components/ShopQRCode'
 import Alert from '../../components/ui/Alert'

@@ -8,7 +8,7 @@ export default function AddShop() {
 
   async function handleCreate(values) {
     const shopId = await createShop(values)
-    navigate(`/admin/shops/${shopId}`, { replace: true }) // go to the new shop (shows its QR code)
+    navigate(`/admin/shops/${shopId}/qr`, { replace: true }) // go to the new shop's QR code, ready to print
   }
 
   return (

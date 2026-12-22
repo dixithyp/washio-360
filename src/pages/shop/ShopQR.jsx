@@ -11,7 +11,7 @@ export default function ShopQR() {
 
   return (
     <div className="mx-auto max-w-xl">
-      <PageHeader title="My QR code" subtitle="Download, print and display this QR code at your shop." />
+      <PageHeader title="My QR code" />
       {loading ? (
         <div className="flex justify-center p-12"><Spinner className="h-7 w-7" /></div>
       ) : !shop ? (

@@ -1,106 +1,75 @@
-// Login screen shared by the Main Admin and Shop Admin portals.
+// The ONE login page for Main Admins and shop owners (at /login).
+// After signing in, the account's role decides where it goes: Main Admin → /admin, shop owner → /shop.
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, Eye, EyeOff, Link2, Lock, Mail, MailCheck } from 'lucide-react'
-import { useAuth } from '../context/AuthContext'
+import { ArrowRight, Eye, EyeOff, Lock, Mail } from 'lucide-react'
+import { HOME_FOR_ROLE, useAuth } from '../context/AuthContext'
 import Logo from './ui/Logo'
+import YentroxLink from './ui/YentroxLink'
 import Alert from './ui/Alert'
 import { Spinner } from './ui/Loader'
-import SegmentedControl from './ui/SegmentedControl'
 import { friendlyError } from '../utils/helpers'
-import { isAdminSite } from '../utils/site'
 import { usePageTitle } from '../hooks/usePageTitle'
 
-export default function LoginCard({ title, subtitle, role, redirectTo }) {
-  const { login, sendLoginLink, isLoginLink, savedLinkEmail, loginWithLink, resetPassword } = useAuth()
+// Google's "G" logo (official colours)
+function GoogleIcon() {
+  return (
+    <svg viewBox="0 0 48 48" className="h-5 w-5" aria-hidden="true">
+      <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+      <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z" />
+      <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+      <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+    </svg>
+  )
+}
+
+export default function LoginCard() {
+  const { user, loading, login, loginWithGoogle, logout, resetPassword } = useAuth()
   const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState('')
-  const [submitting, setSubmitting] = useState(false)
-  usePageTitle(isAdminSite ? 'Main Admin login' : 'Login')
+  const [submitting, setSubmitting] = useState(false) // email + password
+  const [googleBusy, setGoogleBusy] = useState(false)
+  const loggingIn = useRef(false)
+  usePageTitle('Login')
+
+  // Opening the login page always asks for a fresh sign-in:
+  // if someone is still signed in from before, sign them out first.
+  useEffect(() => {
+    if (!loading && user && !loggingIn.current) logout()
+  }, [loading, user, logout])
+
+  const goHome = (profile) => navigate(HOME_FOR_ROLE[profile.role], { replace: true })
 
   async function handleSubmit(e) {
     e.preventDefault()
     setError('')
     setSubmitting(true)
+    loggingIn.current = true
     try {
-      await login(email, password, role)
-      navigate(redirectTo, { replace: true })
+      goHome(await login(email, password))
     } catch (err) {
+      loggingIn.current = false
       setError(friendlyError(err))
       setSubmitting(false)
     }
   }
 
-  // ----- Option 2: email sign-in link (free) -----
-  const [method, setMethod] = useState('password') // 'password' | 'link'
-  const [linkSentTo, setLinkSentTo] = useState('') // email the link was sent to ('' = not sent yet)
-  const [cooldown, setCooldown] = useState(0) // seconds until "Resend" is allowed
-
-  // Did the user arrive here by tapping the link in their email?
-  const [arrival, setArrival] = useState(() => {
-    const link = isLoginLink()
-    return { link, needEmail: link && !savedLinkEmail(), error: '' }
-  })
-  const [confirmEmail, setConfirmEmail] = useState('')
-  const finishingRef = useRef(false)
-
-  useEffect(() => {
-    if (cooldown <= 0) return
-    const t = setTimeout(() => setCooldown((c) => c - 1), 1000)
-    return () => clearTimeout(t)
-  }, [cooldown])
-
-  // Opened the link on the same device: sign in straight away
-  useEffect(() => {
-    if (!arrival.link || arrival.needEmail || finishingRef.current) return
-    finishingRef.current = true
-    loginWithLink(savedLinkEmail(), role)
-      .then(() => navigate(redirectTo, { replace: true }))
-      .catch((err) => setArrival((a) => ({ ...a, error: friendlyError(err) })))
-  }, [arrival.link, arrival.needEmail, loginWithLink, savedLinkEmail, role, navigate, redirectTo])
-
-  // Opened the link on another device: confirm the email first
-  async function finishWithConfirmedEmail(e) {
-    e.preventDefault()
+  async function handleGoogle() {
     setError('')
-    setSubmitting(true)
+    setGoogleBusy(true)
+    loggingIn.current = true
     try {
-      await loginWithLink(confirmEmail, role)
-      navigate(redirectTo, { replace: true })
+      goHome(await loginWithGoogle())
     } catch (err) {
-      setError(friendlyError(err))
-      setSubmitting(false)
-    }
-  }
-
-  function leaveLink() {
-    // Clean the link out of the address bar and show the normal login
-    navigate(window.location.pathname, { replace: true })
-    setArrival({ link: false, needEmail: false, error: '' })
-    setError('')
-  }
-
-  function switchMethod(next) {
-    setMethod(next)
-    setError('')
-    setLinkSentTo('')
-  }
-
-  async function sendLink(e) {
-    e?.preventDefault()
-    setError('')
-    setSubmitting(true)
-    try {
-      await sendLoginLink(email)
-      setLinkSentTo(email.trim())
-      setCooldown(60)
-    } catch (err) {
-      setError(friendlyError(err))
-    } finally {
-      setSubmitting(false)
+      loggingIn.current = false
+      // Closing Google's window isn't an error worth showing
+      if (err?.code !== 'auth/popup-closed-by-user' && err?.code !== 'auth/cancelled-popup-request') {
+        setError(friendlyError(err))
+      }
+      setGoogleBusy(false)
     }
   }
 
@@ -135,6 +104,8 @@ export default function LoginCard({ title, subtitle, role, redirectTo }) {
     }
   }
 
+  const busy = submitting || googleBusy
+
   return (
     <div className="flex min-h-screen bg-surface">
       {/* Left brand panel (desktop only) */}
@@ -150,7 +121,7 @@ export default function LoginCard({ title, subtitle, role, redirectTo }) {
         <Logo dark showTagline size={40} />
 
         <div className="relative max-w-lg">
-          <p className="eyebrow text-brand-300">{isAdminSite ? 'Main Admin console' : 'Shop owner portal'}</p>
+          <p className="eyebrow text-brand-300">Washio 360 portal</p>
           <h2 className="mt-4 text-[44px] leading-[1.1] font-extrabold text-white">
             Scan. Wash. <span className="text-brand-400">Shine.</span>
           </h2>
@@ -167,67 +138,19 @@ export default function LoginCard({ title, subtitle, role, redirectTo }) {
           </div>
         </div>
 
-        <p className="relative text-sm text-slate-500">© {new Date().getFullYear()} Yentrox Technologies</p>
+        <p className="relative text-sm text-slate-500"><YentroxLink prefix={`© ${new Date().getFullYear()}`} className="hover:text-slate-300" /></p>
       </div>
 
       {/* Form */}
       <div className="flex flex-1 items-center justify-center p-6 sm:p-10">
         <div className="w-full max-w-[400px]">
-          <div className="mb-10 lg:hidden">
+          <div className="mb-8 flex justify-center lg:hidden">
             <Logo showTagline />
           </div>
-          {arrival.link ? (
-            /* Arrived by tapping the sign-in link */
-            arrival.needEmail ? (
-              <>
-                <h1 className="text-[28px] font-bold">Confirm your email</h1>
-                <p className="mt-1 text-sm text-slate-500">
-                  You opened the sign-in link on a different device. Type the email you asked for the link with.
-                </p>
-                <form onSubmit={finishWithConfirmedEmail} className="mt-8 space-y-5">
-                  <Alert>{error}</Alert>
-                  <div>
-                    <label className="label" htmlFor="confirmEmail">Email</label>
-                    <input
-                      id="confirmEmail"
-                      type="email"
-                      required
-                      autoComplete="email"
-                      className="input py-3"
-                      placeholder="you@example.com"
-                      value={confirmEmail}
-                      onChange={(e) => setConfirmEmail(e.target.value)}
-                    />
-                  </div>
-                  <button type="submit" className="btn btn-primary w-full py-3" disabled={submitting}>
-                    {submitting && <Spinner className="h-4 w-4 text-white" />}
-                    {submitting ? 'Signing in…' : 'Sign in'}
-                  </button>
-                  <button type="button" className="btn btn-secondary w-full" onClick={leaveLink}>
-                    Back to login
-                  </button>
-                </form>
-              </>
-            ) : arrival.error ? (
-              <>
-                <h1 className="text-[28px] font-bold">Sign-in link didn't work</h1>
-                <div className="mt-6 space-y-5">
-                  <Alert>{arrival.error}</Alert>
-                  <button type="button" className="btn btn-primary w-full" onClick={leaveLink}>
-                    Back to login
-                  </button>
-                </div>
-              </>
-            ) : (
-              <div className="flex flex-col items-center py-10 text-center" role="status">
-                <Spinner className="h-8 w-8" />
-                <p className="mt-4 font-semibold text-navy-900">Signing you in…</p>
-              </div>
-            )
-          ) : mode === 'reset' ? (
+          {mode === 'reset' ? (
             <>
-              <h1 className="text-[28px] font-bold">Reset password</h1>
-              <p className="mt-1 text-sm text-slate-500">
+              <h1 className="text-center text-[28px] font-bold">Reset password</h1>
+              <p className="mt-1 text-center text-sm text-slate-500">
                 Enter your login email. We'll send you a link to set a new password.
               </p>
 
@@ -271,143 +194,93 @@ export default function LoginCard({ title, subtitle, role, redirectTo }) {
               )}
             </>
           ) : (
-          <>
-          <h1 className="text-[28px] font-bold">{title}</h1>
-          <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
+            <>
+              <h1 className="text-center text-[28px] font-bold">Login</h1>
 
-          {/* Choose how to sign in */}
-          <div className="mt-6">
-            <SegmentedControl
-              label="Sign-in method"
-              value={method}
-              onChange={switchMethod}
-              options={[
-                { value: 'password', label: 'Password' },
-                { value: 'link', label: 'Email link' },
-              ]}
-            />
-          </div>
+              <div className="mt-8 space-y-5">
+                <Alert>{error}</Alert>
 
-          {method === 'password' ? (
-          <form onSubmit={handleSubmit} className="mt-6 space-y-5">
-            <Alert>{error}</Alert>
-            <div>
-              <label className="label" htmlFor="email">Email</label>
-              <div className="relative">
-                <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  id="email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  className="input py-3 pl-10"
-                  placeholder="you@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                />
-              </div>
-            </div>
-            <div>
-              <div className="mb-1.5 flex items-center justify-between">
-                <label className="text-sm font-medium text-navy-800" htmlFor="password">Password</label>
-                <button type="button" onClick={openReset} className="text-sm font-medium text-brand-600 hover:underline">
-                  Forgot password?
-                </button>
-              </div>
-              <div className="relative">
-                <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  required
-                  autoComplete="current-password"
-                  className="input py-3 pr-11 pl-10"
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                />
-                {/* Show / hide the password */}
+                {/* Option 1: Google account */}
                 <button
                   type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="icon-btn absolute top-1/2 right-1.5 -translate-y-1/2"
-                  aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  aria-pressed={showPassword}
-                  title={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={handleGoogle}
+                  disabled={busy}
+                  className="btn btn-secondary w-full py-3 text-navy-900"
                 >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  {googleBusy ? <Spinner className="h-5 w-5" /> : <GoogleIcon />}
+                  {googleBusy ? 'Waiting for Google…' : 'Continue with Google'}
                 </button>
-              </div>
-            </div>
-            <button type="submit" className="btn btn-primary w-full py-3" disabled={submitting}>
-              {submitting && <Spinner className="h-4 w-4 text-white" />}
-              {submitting ? 'Signing in…' : 'Sign in'}
-              {!submitting && <ArrowRight className="h-4 w-4" />}
-            </button>
-          </form>
-          ) : !linkSentTo ? (
-            /* Email link: step 1 — ask for the email */
-            <form onSubmit={sendLink} className="mt-6 space-y-5">
-              <Alert>{error}</Alert>
-              <div>
-                <label className="label" htmlFor="linkEmail">Email</label>
-                <div className="relative">
-                  <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                  <input
-                    id="linkEmail"
-                    type="email"
-                    required
-                    autoComplete="email"
-                    className="input py-3 pl-10"
-                    placeholder="you@example.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
+
+                <div className="flex items-center gap-3 text-xs font-medium text-slate-400" aria-hidden="true">
+                  <span className="h-px flex-1 bg-line" />
+                  or sign in with email
+                  <span className="h-px flex-1 bg-line" />
                 </div>
-                <p className="mt-1 text-xs text-slate-400">We'll email you a sign-in link. No password needed.</p>
+
+                {/* Option 2: email + password */}
+                <form onSubmit={handleSubmit} className="space-y-5">
+                  <div>
+                    <label className="label" htmlFor="email">Email</label>
+                    <div className="relative">
+                      <Mail className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      <input
+                        id="email"
+                        type="email"
+                        required
+                        autoComplete="email"
+                        className="input py-3 pl-10"
+                        placeholder="you@example.com"
+                        value={email}
+                        onChange={(e) => setEmail(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <div className="mb-1.5 flex items-center justify-between">
+                      <label className="text-sm font-medium text-navy-800" htmlFor="password">Password</label>
+                      <button type="button" onClick={openReset} className="text-sm font-medium text-brand-600 hover:underline">
+                        Forgot password?
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <Lock className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      <input
+                        id="password"
+                        type={showPassword ? 'text' : 'password'}
+                        required
+                        autoComplete="current-password"
+                        className="input py-3 pr-11 pl-10"
+                        placeholder="••••••••"
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                      />
+                      {/* Show / hide the password */}
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((v) => !v)}
+                        className="icon-btn absolute top-1/2 right-1.5 -translate-y-1/2"
+                        aria-label={showPassword ? 'Hide password' : 'Show password'}
+                        aria-pressed={showPassword}
+                        title={showPassword ? 'Hide password' : 'Show password'}
+                      >
+                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                      </button>
+                    </div>
+                  </div>
+                  <button type="submit" className="btn btn-primary w-full py-3" disabled={busy}>
+                    {submitting && <Spinner className="h-4 w-4 text-white" />}
+                    {submitting ? 'Signing in…' : 'Sign in'}
+                    {!submitting && <ArrowRight className="h-4 w-4" />}
+                  </button>
+                </form>
               </div>
-              <button type="submit" className="btn btn-primary w-full py-3" disabled={submitting}>
-                {submitting ? <Spinner className="h-4 w-4 text-white" /> : <Link2 className="h-4 w-4" />}
-                {submitting ? 'Sending link…' : 'Email me a sign-in link'}
-              </button>
-            </form>
-          ) : (
-            /* Email link: step 2 — check your inbox */
-            <div className="mt-6 space-y-5">
-              <div className="rounded-2xl bg-brand-50 p-5 text-center ring-1 ring-brand-100">
-                <MailCheck className="mx-auto h-10 w-10 text-brand-600" />
-                <p className="mt-3 font-semibold text-navy-900">Check your email</p>
-                <p className="mt-1 text-sm text-slate-600">
-                  We sent a sign-in link to <span className="font-semibold break-all text-navy-900">{linkSentTo}</span>. Open
-                  it on this device to sign in. It may take a minute; check the Spam folder too.
-                </p>
-              </div>
-              <Alert>{error}</Alert>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                <button type="button" className="font-medium text-brand-600 hover:underline" onClick={() => switchMethod('link')}>
-                  Use a different email
-                </button>
-                <button
-                  type="button"
-                  className="font-medium text-brand-600 hover:underline disabled:cursor-not-allowed disabled:text-slate-400 disabled:no-underline"
-                  onClick={() => sendLink()}
-                  disabled={submitting || cooldown > 0}
-                >
-                  {cooldown > 0 ? `Resend link in ${cooldown}s` : 'Resend link'}
-                </button>
-              </div>
-            </div>
-          )}
-          </>
+            </>
           )}
 
-          {/* The admin site has no home page, so no back link there */}
-          {!isAdminSite && (
-            <p className="mt-8 text-center text-sm text-slate-500">
-              <Link to="/" className="font-medium text-brand-600 hover:underline">← Back to home</Link>
-            </p>
-          )}
-          <p className="mt-8 text-center text-xs text-slate-400">Powered by Yentrox Technologies</p>
+          <p className="mt-8 text-center text-sm text-slate-500">
+            <Link to="/" className="font-medium text-brand-600 hover:underline">← Back to home</Link>
+          </p>
+          <p className="mt-8 text-center text-xs text-slate-400"><YentroxLink className="hover:text-brand-600" /></p>
         </div>
       </div>
     </div>

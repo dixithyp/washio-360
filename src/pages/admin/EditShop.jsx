@@ -13,7 +13,7 @@ export default function EditShop() {
 
   async function handleUpdate(values) {
     await updateShop(shopId, values)
-    navigate(`/admin/shops/${shopId}`)
+    navigate(`/admin/shops/${shopId}/details`) // back to the details just edited
   }
 
   return (

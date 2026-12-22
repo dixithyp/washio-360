@@ -30,7 +30,7 @@ export default function AdminActivity() {
   )
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const current = Math.min(page, pageCount)
-  const rows = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE)
+  const rows = filtered.slice(0, current * PAGE_SIZE) // first batches; "View more" adds the next
 
   return (
     <>

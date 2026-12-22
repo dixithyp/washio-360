@@ -1,26 +1,30 @@
 // Keeps track of who is logged in and what their role is.
 // Role comes from Firestore: users/{uid} -> { role: 'super_admin' | 'shop_admin', shopId }
+// There is ONE login page for everyone; after signing in, the role decides where the user goes.
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import {
+  GoogleAuthProvider,
+  browserPopupRedirectResolver,
+  getAdditionalUserInfo,
   onAuthStateChanged,
   sendPasswordResetEmail,
-  isSignInWithEmailLink,
-  sendSignInLinkToEmail,
-  signInWithEmailLink,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut,
 } from 'firebase/auth'
 import { doc, getDoc } from 'firebase/firestore'
 import { db } from '../firebase/db'
 import { auth } from '../firebase/auth'
-import { isAdminSite } from '../utils/site'
 
 const AuthContext = createContext(null)
-const LINK_EMAIL_KEY = 'washio-login-link-email'
+
+// Where each role lands after signing in
+// eslint-disable-next-line react-refresh/only-export-components
+export const HOME_FOR_ROLE = { super_admin: '/admin', shop_admin: '/shop' }
 
 // ---- Main Admin: stay logged in only until the browser is closed ----
 // A "session cookie" (no expiry date) is shared by all tabs and deleted by the browser when it closes.
-// If the admin site finds a saved login but no such cookie, the browser was closed: sign out.
+// If a Main Admin login is found but no such cookie, the browser was closed: sign out.
 // (Shop owners stay logged in, as before.)
 const ADMIN_SESSION_COOKIE = 'washio_admin_session'
 
@@ -63,13 +67,13 @@ export function AuthProvider({ children }) {
         setLoading(false)
         return
       }
-      // Main Admin site: a login saved from a previous browser session must sign in again
-      if (isAdminSite && !hasAdminSession()) {
+      setLoading(true)
+      const { profile: p, error } = await loadProfile(firebaseUser.uid)
+      // Main Admin: a login saved from a previous browser session must sign in again
+      if (p?.role === 'super_admin' && !hasAdminSession()) {
         await signOut(auth)
         return // onAuthStateChanged runs again with no user
       }
-      setLoading(true)
-      const { profile: p, error } = await loadProfile(firebaseUser.uid)
       setUser(firebaseUser)
       setProfile(p)
       setProfileError(error)
@@ -88,21 +92,23 @@ export function AuthProvider({ children }) {
     setLoading(false)
   }, [])
 
-  // Makes sure a just-signed-in account has the expected role for this portal.
-  async function finishLogin(cred, expectedRole) {
+  // Checks that a just-signed-in account belongs to a Main Admin or a shop owner.
+  // Returns the profile; the login page sends the user to HOME_FOR_ROLE[profile.role].
+  async function finishLogin(cred) {
     const { profile: p, error } = await loadProfile(cred.user.uid)
     if (error) {
       await signOut(auth)
       throw new Error("We couldn't check your account. Please check your internet connection and try again.")
     }
-    if (!p || p.role !== expectedRole) {
+    if (!p || !HOME_FOR_ROLE[p.role]) {
+      // A Google account nobody registered: remove the empty login Firebase just created for it
+      if (getAdditionalUserInfo(cred)?.isNewUser) {
+        await cred.user.delete().catch(() => {})
+      }
       await signOut(auth)
-      const err = new Error(
-        expectedRole === 'super_admin'
-          ? 'This account is not a Main Admin account.'
-          : 'This account is not linked to any washing shop.',
+      throw new Error(
+        'This account is not registered with Washio 360. Ask your Washio 360 admin to add your email to a shop.',
       )
-      throw err
     }
     setUser(cred.user)
     setProfile(p)
@@ -112,60 +118,29 @@ export function AuthProvider({ children }) {
   }
 
   // Option 1: email + password
-  async function login(email, password, expectedRole) {
-    if (isAdminSite) startAdminSession() // set before signing in, so the session check lets this login through
+  async function login(email, password) {
+    startAdminSession() // set before signing in, so a Main Admin's session check lets this login through
     const cred = await signInWithEmailAndPassword(auth, email.trim(), password)
-    return finishLogin(cred, expectedRole)
+    return finishLogin(cred)
   }
 
-  // Option 2: email sign-in link (free, built into Firebase) — step 1, email the link.
-  // The link opens this same login page, which then finishes the sign-in (step 2).
-  async function sendLoginLink(email) {
-    const clean = email.trim().toLowerCase()
-    await sendSignInLinkToEmail(auth, clean, {
-      url: `${window.location.origin}${window.location.pathname}`,
-      handleCodeInApp: true,
-    })
-    // Remember the email on this device, so the user doesn't have to type it again
-    try {
-      localStorage.setItem(LINK_EMAIL_KEY, clean)
-    } catch {
-      /* storage blocked: they'll be asked to confirm the email */
-    }
-  }
-
-  // True when the current page address is a sign-in link from that email
-  const isLoginLink = useCallback(() => isSignInWithEmailLink(auth, window.location.href), [])
-
-  // The email saved on this device when the link was sent ('' if opened on another device)
-  const savedLinkEmail = useCallback(() => {
-    try {
-      return localStorage.getItem(LINK_EMAIL_KEY) || ''
-    } catch {
-      return ''
-    }
-  }, [])
-
-  // Option 2 — step 2: finish signing in from the link
-  async function loginWithLink(email, expectedRole) {
-    if (isAdminSite) startAdminSession() // set before signing in, so the session check lets this login through
-    const cred = await signInWithEmailLink(auth, email.trim().toLowerCase(), window.location.href)
-    try {
-      localStorage.removeItem(LINK_EMAIL_KEY)
-    } catch {
-      /* ignore */
-    }
-    return finishLogin(cred, expectedRole)
+  // Option 2: Google account (opens Google's sign-in window).
+  // Works for a Google account whose email matches an admin's or shop owner's login email.
+  async function loginWithGoogle() {
+    startAdminSession()
+    const provider = new GoogleAuthProvider()
+    provider.setCustomParameters({ prompt: 'select_account' }) // always let them pick the account
+    const cred = await signInWithPopup(auth, provider, browserPopupRedirectResolver)
+    return finishLogin(cred)
   }
 
   const logout = useCallback(() => {
-    if (isAdminSite) endAdminSession()
+    endAdminSession()
     return signOut(auth)
   }, [])
 
   // Sends a "reset your password" email (Firebase sends it and hosts the reset page).
   const resetPassword = (email) => sendPasswordResetEmail(auth, email.trim())
-
 
   return (
     <AuthContext.Provider
@@ -176,10 +151,7 @@ export function AuthProvider({ children }) {
         retryProfile,
         loading,
         login,
-        sendLoginLink,
-        isLoginLink,
-        savedLinkEmail,
-        loginWithLink,
+        loginWithGoogle,
         logout,
         resetPassword,
       }}

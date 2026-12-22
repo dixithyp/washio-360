@@ -1,17 +1,17 @@
 // A shop's unique QR code inside a scanner frame, with Download poster / Copy link / Open.
 // variant="card" (default) renders its own card and title; variant="plain" renders just the content.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { QRCodeCanvas } from 'qrcode.react'
-import { Check, Copy, Download, ExternalLink, QrCode } from 'lucide-react'
+import { Check, Copy, Download, ExternalLink, Printer, QrCode } from 'lucide-react'
 import { getRegistrationUrl } from '../utils/helpers'
 import { copyText } from '../utils/clipboard'
+import { PRINT_LAYOUTS, drawPoster, posterFileName, printPoster } from '../utils/poster'
+import { useEscapeKey } from '../hooks/useEscapeKey'
 import { mainSiteUrlMissing } from '../utils/site'
 import Alert from './ui/Alert'
 import DropIcon from './ui/DropIcon'
 
 const NAVY = '#10243B'
-const ELECTRIC = '#168BDF'
-const ICE = '#EAF4FC'
 
 // Four corner brackets, like a camera scanner
 function ScanFrame({ children }) {
@@ -27,16 +27,6 @@ function ScanFrame({ children }) {
   )
 }
 
-function roundRect(ctx, x, y, w, h, r) {
-  ctx.beginPath()
-  ctx.moveTo(x + r, y)
-  ctx.arcTo(x + w, y, x + w, y + h, r)
-  ctx.arcTo(x + w, y + h, x, y + h, r)
-  ctx.arcTo(x, y + h, x, y, r)
-  ctx.arcTo(x, y, x + w, y, r)
-  ctx.closePath()
-}
-
 export default function ShopQRCode({ shopId, shopName, variant = 'card', size = 196 }) {
   const qrWrapper = useRef(null)
   const [copyState, setCopyState] = useState('idle') // idle | copied | failed
@@ -44,56 +34,33 @@ export default function ShopQRCode({ shopId, shopName, variant = 'card', size = 
 
   // Builds a printable poster (brand header + shop name + QR) and downloads it as PNG
   function downloadPoster() {
-    const qrCanvas = qrWrapper.current.querySelector('canvas')
-    const W = 800
-    const H = 1080
-    const poster = document.createElement('canvas')
-    poster.width = W
-    poster.height = H
-    const ctx = poster.getContext('2d')
-
-    ctx.fillStyle = '#FFFFFF'
-    ctx.fillRect(0, 0, W, H)
-
-    // Navy header
-    ctx.fillStyle = NAVY
-    ctx.fillRect(0, 0, W, 220)
-    // Water drop mark
-    ctx.fillStyle = ELECTRIC
-    ctx.beginPath()
-    ctx.moveTo(W / 2, 46)
-    ctx.bezierCurveTo(W / 2 - 28, 84, W / 2 - 30, 100, W / 2 - 30, 112)
-    ctx.arc(W / 2, 112, 30, Math.PI, 0, true)
-    ctx.bezierCurveTo(W / 2 + 30, 100, W / 2 + 28, 84, W / 2, 46)
-    ctx.fill()
-
-    ctx.textAlign = 'center'
-    ctx.fillStyle = '#FFFFFF'
-    ctx.font = '800 44px "Plus Jakarta Sans", Inter, sans-serif'
-    ctx.fillText('Washio 360', W / 2, 182)
-
-    // Shop name
-    ctx.fillStyle = NAVY
-    ctx.font = '700 46px "Plus Jakarta Sans", Inter, sans-serif'
-    ctx.fillText(shopName.length > 26 ? shopName.slice(0, 25) + '…' : shopName, W / 2, 310)
-
-    // QR on an ice-blue tile
-    ctx.fillStyle = ICE
-    roundRect(ctx, (W - 600) / 2, 350, 600, 600, 36)
-    ctx.fill()
-    ctx.drawImage(qrCanvas, (W - 520) / 2, 390, 520, 520)
-
-    ctx.fillStyle = ELECTRIC
-    ctx.font = '600 30px Inter, sans-serif'
-    ctx.fillText('Scan to register your vehicle', W / 2, 1000)
-    ctx.fillStyle = '#64748B'
-    ctx.font = '500 22px Inter, sans-serif'
-    ctx.fillText('Scan. Wash. Shine.', W / 2, 1040)
-
+    const poster = drawPoster(qrWrapper.current.querySelector('canvas'), shopName)
     const link = document.createElement('a')
-    link.download = `washio360-qr-${shopName.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`
+    link.download = posterFileName(shopName)
     link.href = poster.toDataURL('image/png')
     link.click()
+  }
+
+  // ----- Print menu -----
+  const [printOpen, setPrintOpen] = useState(false)
+  const printBox = useRef(null)
+  useEscapeKey(printOpen, () => setPrintOpen(false))
+  useEffect(() => {
+    if (!printOpen) return
+    const onDown = (e) => {
+      if (!printBox.current?.contains(e.target)) setPrintOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('touchstart', onDown)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('touchstart', onDown)
+    }
+  }, [printOpen])
+
+  function printAs(layout) {
+    setPrintOpen(false)
+    printPoster(drawPoster(qrWrapper.current.querySelector('canvas'), shopName), layout)
   }
 
   async function copyLink() {
@@ -135,18 +102,45 @@ export default function ShopQRCode({ shopId, shopName, variant = 'card', size = 
         {url}
       </p>
 
-      {/* Buttons wrap onto new lines when the card is narrow */}
-      <div className="mt-4 flex flex-wrap gap-2">
-        <button className="btn btn-primary min-w-[11rem] flex-[2_1_auto]" onClick={downloadPoster}>
+      {/* Download on top; Copy link, Open and Print below in three equal buttons */}
+      <div className="mt-4 grid grid-cols-3 gap-2">
+        <button className="btn btn-primary col-span-3" onClick={downloadPoster}>
           <Download className="h-4 w-4" /> Download poster
         </button>
-        <button className="btn btn-secondary flex-1" onClick={copyLink}>
-          {copyState === 'copied' ? <Check className="h-4 w-4 text-emerald-600" /> : <Copy className="h-4 w-4" />}
+        <button className="btn btn-secondary min-w-0 px-2" onClick={copyLink}>
+          {copyState === 'copied' ? <Check className="h-4 w-4 text-emerald-600 max-sm:hidden" /> : <Copy className="h-4 w-4 max-sm:hidden" />}
           {copyState === 'copied' ? 'Copied' : copyState === 'failed' ? 'Copy failed' : 'Copy link'}
         </button>
-        <a className="btn btn-secondary flex-1" href={url} target="_blank" rel="noreferrer">
-          <ExternalLink className="h-4 w-4" /> Open
+        <a className="btn btn-secondary min-w-0 px-2" href={url} target="_blank" rel="noreferrer">
+          <ExternalLink className="h-4 w-4 max-sm:hidden" /> Open
         </a>
+        {/* Print: small button with a choice of paper layout */}
+        <div ref={printBox} className="relative min-w-0">
+          <button
+            type="button"
+            className="btn btn-secondary w-full px-2"
+            onClick={() => setPrintOpen((o) => !o)}
+            aria-haspopup="menu"
+            aria-expanded={printOpen}
+          >
+            <Printer className="h-4 w-4 max-sm:hidden" /> Print
+          </button>
+          {printOpen && (
+            <div role="menu" className="absolute right-0 bottom-full z-30 mb-2 w-48 rounded-xl border border-line bg-white p-1.5 shadow-lift">
+              {PRINT_LAYOUTS.map((l) => (
+                <button
+                  key={l.value}
+                  type="button"
+                  role="menuitem"
+                  onClick={() => printAs(l.value)}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm font-medium text-navy-800 hover:bg-brand-50"
+                >
+                  <Printer className="h-4 w-4 text-slate-400" /> {l.label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
     </>
   )

@@ -81,7 +81,7 @@ function parseInputDate(value) {
 }
 
 // Returns [from, to): from is included, to is excluded. null = no limit.
-function getDateRange(preset, customFrom, customTo) {
+export function getDateRange(preset, customFrom, customTo) {
   const today = startOfToday()
   switch (preset) {
     case 'today': return [today, null]
@@ -108,3 +108,9 @@ export function makeDateMatcher(preset, customFrom, customTo) {
     return true
   }
 }
+
+// Every state code for the server-side "vehicle area" filter, sorted by state name.
+// Each option matches vehicle numbers that START with the code (e.g. "KA" → KA-19-AB-1234).
+export const STATE_OPTIONS = Object.entries(STATES)
+  .map(([code, name]) => ({ code, label: `${name} (${code})` }))
+  .sort((a, b) => a.label.localeCompare(b.label))
