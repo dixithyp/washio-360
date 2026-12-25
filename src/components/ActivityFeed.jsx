@@ -8,6 +8,8 @@ const ACTION_STYLES = {
   'shop.update': { icon: Pencil, tone: 'bg-brand-50 text-brand-600' },
   'shop.delete': { icon: Trash2, tone: 'bg-red-50 text-red-600' },
   'admin.passwordReset': { icon: KeyRound, tone: 'bg-amber-50 text-amber-600' },
+  'customer.update': { icon: Pencil, tone: 'bg-brand-50 text-brand-600' },
+  'customer.delete': { icon: Trash2, tone: 'bg-red-50 text-red-600' },
   'customer.vehicleUpdate': { icon: Car, tone: 'bg-sky-50 text-sky-600' },
 }
 

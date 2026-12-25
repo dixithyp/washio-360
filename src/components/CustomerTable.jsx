@@ -18,7 +18,7 @@ import { useCustomerPages } from '../hooks/useCustomerPages'
 import { SORT_OPTIONS, fetchAllCustomerMatches } from '../services/customerService'
 import { downloadCsv } from '../utils/csv'
 import { deleteCustomerAndLog } from '../services/customerActions'
-import { formatDay, formatTime, formatVehicleNumber, friendlyError, ordinal } from '../utils/helpers'
+import { formatDay, formatTime, formatVehicleNumber, friendlyError, localDateString, ordinal } from '../utils/helpers'
 import { DATE_PRESETS, STATE_OPTIONS, getVehicleArea } from '../utils/filters'
 
 function VehicleBadge({ type }) {
@@ -116,7 +116,7 @@ export default function CustomerTable({ shopId, detailPath, exportName }) {
           d ? d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' }) : '',
         ]
       })
-      const today = new Date().toISOString().slice(0, 10)
+      const today = localDateString()
       downloadCsv(
         `${exportName}-customers${hasFilters ? '-filtered' : ''}-${today}.csv`,
         ['Customer name', 'Mobile', 'Vehicle number', 'Vehicle type', 'Vehicle state', 'Visit number', 'Registered on', 'Time'],

@@ -15,7 +15,7 @@ import { useAuth } from '../context/AuthContext'
 import { getCustomer } from '../services/customerService'
 import { deleteCustomerAndLog, updateCustomerAndLog } from '../services/customerActions'
 import {
-  formatDay, formatTime, formatVehicleNumber, friendlyError, normalizeVehicleNumber, ordinal,
+  formatDay, formatName, formatTime, formatVehicleNumber, friendlyError, normalizeVehicleNumber, ordinal,
 } from '../utils/helpers'
 import { getVehicleArea } from '../utils/filters'
 import { VEHICLE_EXAMPLE, cleanNameInput, customerErrors, hasErrors } from '../utils/customerValidation'
@@ -128,7 +128,7 @@ export default function CustomerDetails({ shopId, listPath, breadcrumbs }) {
       await updateCustomerAndLog(shopId, customer, form, isMainAdmin)
       const updated = {
         ...customer,
-        fullName: form.fullName.trim().replace(/\s+/g, ' '),
+        fullName: formatName(form.fullName),
         mobile: form.mobile.trim(),
         vehicleNumber: normalizeVehicleNumber(form.vehicleNumber),
         vehicleType: form.vehicleType,

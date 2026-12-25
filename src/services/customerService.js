@@ -23,7 +23,7 @@ import {
   where,
 } from 'firebase/firestore'
 import { db } from '../firebase/db'
-import { normalizeVehicleNumber } from '../utils/helpers'
+import { formatName, normalizeVehicleNumber } from '../utils/helpers'
 import { getDateRange } from '../utils/filters'
 
 function customersOf(shopId) {
@@ -50,7 +50,7 @@ export async function getCustomer(shopId, customerId) {
 // Shop owner or Main Admin edits a customer (fields checked again by the security rules)
 export function updateCustomer(shopId, customerId, { fullName, mobile, vehicleNumber, vehicleType }) {
   return updateDoc(doc(db, 'shops', shopId, 'customers', customerId), {
-    fullName: fullName.trim().replace(/\s+/g, ' '),
+    fullName: formatName(fullName),
     mobile: mobile.trim(),
     vehicleNumber: normalizeVehicleNumber(vehicleNumber),
     vehicleType,
@@ -87,7 +87,7 @@ export function parseSearch(text) {
   if (/^\d+$/.test(raw)) return raw.length >= 3 ? { field: 'mobile', prefix: raw } : null
   const vehicle = normalizeVehicleNumber(raw)
   if (/\d/.test(raw) && vehicle.length >= 2) return { field: 'vehicleNumber', prefix: vehicle }
-  const name = raw.replace(/\s+/g, ' ').replace(/\b\p{L}/gu, (ch) => ch.toUpperCase())
+  const name = formatName(raw) // names are saved the same way, so "ravi" finds "Ravi Kumar"
   return name.length >= 2 ? { field: 'fullName', prefix: name } : null
 }
 
@@ -198,21 +198,20 @@ function startOfToday() {
   return d
 }
 
-// Totals counted on the server: { total, today, cars, bikes }
-export async function getCustomerStats(shopId) {
+// Totals counted on the server: { total, cars, bikes }, plus `today` only when withToday is true
+// (one more count query; the shop dashboard reads today's number from its chart instead).
+// Every customer is a Car or a Bike (enforced by the security rules), so bikes = total - cars
+// and needs no count query (= Firestore reads) of its own.
+export async function getCustomerStats(shopId, { withToday = false } = {}) {
   const ref = customersOf(shopId)
-  const [total, today, cars, bikes] = await Promise.all([
+  const [totalSnap, carsSnap, todaySnap] = await Promise.all([
     getCountFromServer(ref),
-    getCountFromServer(query(ref, where('createdAt', '>=', Timestamp.fromDate(startOfToday())))),
     getCountFromServer(query(ref, where('vehicleType', '==', 'Car'))),
-    getCountFromServer(query(ref, where('vehicleType', '==', 'Bike'))),
+    withToday ? getCountFromServer(query(ref, where('createdAt', '>=', Timestamp.fromDate(startOfToday())))) : null,
   ])
-  return {
-    total: total.data().count,
-    today: today.data().count,
-    cars: cars.data().count,
-    bikes: bikes.data().count,
-  }
+  const total = totalSnap.data().count
+  const cars = carsSnap.data().count
+  return { total, cars, bikes: Math.max(0, total - cars), ...(todaySnap && { today: todaySnap.data().count }) }
 }
 
 // New customers per day for the last `days` days (oldest first, today last).

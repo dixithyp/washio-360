@@ -1,10 +1,22 @@
 // Pure helpers: vehicle numbers, filters, analytics date ranges
 import { describe, expect, it } from 'vitest'
-import { formatVehicleNumber, isValidVehicleNumber, normalizeVehicleNumber } from '../src/utils/helpers'
+import { formatName, formatVehicleNumber, isValidVehicleNumber, localDateString, normalizeVehicleNumber } from '../src/utils/helpers'
 import { getVehicleArea, makeDateMatcher, matchesArea } from '../src/utils/filters'
 import { fetchStartFor, normalizeRange } from '../src/utils/analyticsRange'
 
 const ts = (date) => ({ toDate: () => date })
+
+describe('names and dates', () => {
+  it('saves and searches names in one form', () => {
+    expect(formatName('  ravi   kumar ')).toBe('Ravi Kumar')
+    expect(formatName("d'souza anne-marie k.rao")).toBe("D'Souza Anne-Marie K.Rao")
+    expect(formatName('José McDonald')).toBe('José McDonald')
+    expect(formatName('ರವಿ')).toBe('ರವಿ')
+  })
+  it('uses the local day for file names', () => {
+    expect(localDateString(new Date(2026, 0, 5, 1, 30))).toBe('2026-01-05')
+  })
+})
 
 describe('vehicle numbers', () => {
   it('normalises and formats', () => {

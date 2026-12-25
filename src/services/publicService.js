@@ -7,7 +7,7 @@
 // registration updates it in the same write, which also gives each visit its number.
 import { collection, doc, getDoc, serverTimestamp, writeBatch } from 'firebase/firestore/lite'
 import { liteDb } from '../firebase/lite'
-import { normalizeVehicleNumber } from '../utils/helpers'
+import { formatName, normalizeVehicleNumber } from '../utils/helpers'
 
 const MAX_VEHICLES = 10
 
@@ -47,7 +47,7 @@ export async function registerCustomer(shopId, { fullName, mobile, vehicleNumber
     const customerRef = doc(collection(liteDb, 'shops', shopId, 'customers'))
     const batch = writeBatch(liteDb)
     batch.set(customerRef, {
-      fullName: fullName.trim().replace(/\s+/g, ' '),
+      fullName: formatName(fullName),
       mobile: cleanMobile,
       vehicleNumber: number,
       vehicleType,

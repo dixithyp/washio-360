@@ -2,7 +2,10 @@
 // Starts with a "BOM" so Excel shows names in any language (e.g. Kannada) correctly.
 
 function csvCell(value) {
-  const s = String(value ?? '')
+  let s = String(value ?? '')
+  // Names come from a public form: a cell starting with one of these would run as a formula
+  // in Excel / Google Sheets. A leading ' makes it plain text.
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
 }
 

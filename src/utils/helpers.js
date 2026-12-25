@@ -11,6 +11,19 @@ export function normalizeVehicleNumber(value) {
   return value.toUpperCase().replace(/[^A-Z0-9]/g, '')
 }
 
+// "  ravi   kumar " -> "Ravi Kumar": tidy spaces and a capital first letter for every word.
+// Customers are saved and searched in this form, because Firestore search is case-sensitive.
+export function formatName(name) {
+  return name.trim().replace(/\s+/g, ' ').replace(/(^|[\s.'-])(\p{L})/gu, (_, before, letter) => before + letter.toUpperCase())
+}
+
+// Date -> "2026-11-27" in the person's own time zone (toISOString would give the UTC day,
+// which is still "yesterday" in India until 5:30 am)
+export function localDateString(date = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
+}
+
 // A complete Indian registration number:
 //   standard KA-19-AB-1234 (state, 1–2 digit RTO, 0–3 letters, 4 digits) or Bharat series 22-BH-1234-AB.
 // (customerValidation.js gives the matching step-by-step messages.)

@@ -13,6 +13,12 @@ describe('toCsv', () => {
     )
   })
 
+  it('never lets a customer name run as a spreadsheet formula', () => {
+    expect(toCsv(['Name'], [['=HYPERLINK("http://x","y")'], ['+a'], ['-a'], ['@a'], ['Anne-Marie']])).toBe(
+      `Name\r\n"'=HYPERLINK(""http://x"",""y"")"\r\n'+a\r\n'-a\r\n'@a\r\nAnne-Marie`,
+    )
+  })
+
   it('writes empty cells for missing values', () => {
     expect(toCsv(['A', 'B'], [[null, undefined]])).toBe('A,B\r\n,')
   })

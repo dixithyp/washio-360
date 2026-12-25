@@ -24,7 +24,7 @@ export default function ShopSection() {
   // Watches only the newest customer (1 document) so totals refresh when someone registers
   const newest = useCustomers(shopId, 1)
   // Totals counted on the server (no customer documents downloaded)
-  const stats = useCustomerStats(shopId, newest.customers[0]?.id)
+  const stats = useCustomerStats(shopId, newest.customers[0]?.id, true)
   const tabName = pathname.includes('/customers') ? 'Customers' : pathname.endsWith('/qr') ? 'QR code' : pathname.endsWith('/details') ? 'Details' : 'Analytics'
   usePageTitle(shop ? `${shop.name} · ${tabName}` : 'Shop')
 

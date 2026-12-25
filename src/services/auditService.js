@@ -10,6 +10,8 @@ export const AUDIT_ACTIONS = {
   'shop.update': 'Shop updated',
   'shop.delete': 'Shop deleted',
   'admin.passwordReset': 'Password reset sent',
+  'customer.update': 'Customer updated',
+  'customer.delete': 'Customer deleted',
   'customer.vehicleUpdate': 'Vehicle number changed',
 }
 
